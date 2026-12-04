@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>STORYLAB & AVATAR LAB // v14.1</title>
+<title>STORYLAB & AVATAR LAB // v14.2</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
@@ -123,7 +123,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
 </head>
 <body>
 <div class="header">
-  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.1</span></div>
+  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.2</span></div>
   <div class="badges">
     <a class="back" href="https://gregory-bot-dot.github.io/mon-ia/" style="text-decoration:none">🧠 AI HUB</a>
     <button class="back hidden" id="backBtn" onclick="goHome()">← Menu</button>
@@ -162,7 +162,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
 
     <div class="card">
       <div class="card-header"><div class="step-num">2</div><div><div class="step-title">Ton idée & Casting</div><div class="step-sub">Décris ta scène</div></div></div>
-      <div class="cd" style="margin-bottom:6px">Casting : jusqu’à 3 photos de référence (optionnel)</div>
+      <div class="cd" style="margin-bottom:6px">Casting : jusqu'à 3 photos de référence (optionnel)</div>
       <div class="cast-grid" id="castGrid"></div>
       <input type="file" id="castInput" accept="image/*" multiple class="hidden">
       
@@ -349,6 +349,8 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
     <textarea id="apiKeyInput" style="height:80px;font-family:var(--mono);font-size:12px;margin-bottom:12px;resize:none;width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;"></textarea>
     <label style="font-weight:600;font-size:14px;">Magic Hour (Vidéos)</label>
     <input type="text" id="mhKeyInput" placeholder="mh_..." style="height:40px;font-family:var(--mono);font-size:12px;margin-bottom:16px;width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;">
+    <label style="font-weight:600;font-size:14px;">Puppetry (Lip-sync Avatar)</label>
+    <input type="text" id="puppetryKeyInput" placeholder="pk_live_..." style="height:40px;font-family:var(--mono);font-size:12px;margin-bottom:16px;width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;">
     <div style="display:flex;gap:8px"><button class="btn" onclick="closeApiModal()">Annuler</button><button class="btn primary" onclick="saveApiKeys()">Sauvegarder</button></div>
   </div>
 </div>
@@ -407,10 +409,32 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 </div>
 
+<!-- MODAL SPEAK AVATAR -->
+<div class="modal-overlay" id="speakModal">
+  <div class="modal">
+    <h2>💬 Faire parler l'avatar</h2>
+    <img id="speakPreview" style="width:100px;height:100px;object-fit:cover;border-radius:8px;margin-bottom:12px" alt="">
+    <label style="font-weight:600;font-size:14px;">Texte à dire</label>
+    <textarea id="speakText" style="min-height:100px;margin-bottom:12px;width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;" placeholder="Bonjour, je suis votre avatar..."></textarea>
+    <label style="font-weight:600;font-size:14px;">Voix</label>
+    <select id="speakVoice" style="margin-bottom:16px">
+      <option value="puppetry-af_heart">Voix féminine douce</option>
+      <option value="puppetry-am_michael">Voix masculine</option>
+      <option value="puppetry-bf_emma">Voix féminine énergique</option>
+      <option value="puppetry-bm_george">Voix masculine grave</option>
+    </select>
+    <div id="speakLog" class="terminal" style="display:none;margin-bottom:12px;font-size:11px"></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn" onclick="closeSpeakModal()">Annuler</button>
+      <button class="btn primary" id="speakGenBtn" onclick="generateAvatarSpeech()">🎬 Générer la vidéo</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const AGNES_BASE='https://apihub.agnes-ai.com/v1', TEXT_MODEL='agnes-3.0-flash', IMG_MODEL='agnes-image-2.5-flash';
 const MH_BASE='https://api.magichour.ai/v1';
-const APP={format:'Court-métrage / Fiction',genre:'Tous',style:'Kung-fu classique',keys:[],mhKey:'',busy:false,cancel:false,quotaBlocked:false,photos:{idea:null,avatar:null,free:null,scene:null,face:null},plans:[]};
+const APP={format:'Court-métrage / Fiction',genre:'Tous',style:'Kung-fu classique',keys:[],mhKey:'',puppetryKey:'',busy:false,cancel:false,quotaBlocked:false,photos:{idea:null,avatar:null,free:null,scene:null,face:null},plans:[]};
 let CURRENT_ANIM_PLAN = 0;
 
 const STYLES=[
@@ -588,13 +612,15 @@ function refreshKeyUI(){
 function loadKeys(){
   try{ APP.keys=JSON.parse(localStorage.getItem('storylab_keys')||'[]'); }catch(e){ APP.keys=[] }
   APP.mhKey = localStorage.getItem('storylab_mh_key')||'';
+  APP.puppetryKey = localStorage.getItem('storylab_puppetry_key')||'';
 }
-function openApiModal(){$('apiModal').classList.add('open');$('apiKeyInput').value=APP.keys.join('\n');$('mhKeyInput').value=APP.mhKey;}
+function openApiModal(){$('apiModal').classList.add('open');$('apiKeyInput').value=APP.keys.join('\n');$('mhKeyInput').value=APP.mhKey;$('puppetryKeyInput').value=APP.puppetryKey||'';}
 function closeApiModal(){$('apiModal').classList.remove('open')}
 function saveApiKeys(){
   const keys=$('apiKeyInput').value.split('\n').map(k=>k.trim()).filter(k=>k.startsWith('sk-'));
   APP.keys=keys; localStorage.setItem('storylab_keys',JSON.stringify(keys));
   APP.mhKey=$('mhKeyInput').value.trim(); localStorage.setItem('storylab_mh_key',APP.mhKey);
+  APP.puppetryKey=$('puppetryKeyInput').value.trim(); localStorage.setItem('storylab_puppetry_key',APP.puppetryKey);
   refreshKeyUI();closeApiModal();
 }
 
@@ -1294,11 +1320,97 @@ async function generateAvatar(){
       const slot=$('av-slot-'+(i+1));slot.innerHTML='';
       const act=document.createElement('div');act.className='slot-actions';
       const b=document.createElement('button');b.className='action-btn';b.textContent='⬇️';b.onclick=()=>downloadImage(u,`avatar_${i+1}.jpg`,blobs[i]);
-      act.appendChild(b);const im=document.createElement('img');im.src=u;im.alt='Avatar '+(i+1);slot.append(act,im);
+      const speakBtn=document.createElement('button');speakBtn.className='action-btn';speakBtn.textContent='💬';speakBtn.title='Faire parler cet avatar';speakBtn.onclick=()=>openSpeakModal(u, i+1);
+      act.append(b, speakBtn);
+      const im=document.createElement('img');im.src=u;im.alt='Avatar '+(i+1);slot.append(act,im);
     });
     await saveToHistory({type:'AVATAR',title:photo?'Avatar (photo)':txt.substring(0,30),style:'Avatar',images:blobs.map((b,i)=>b||urls[i])});
   }catch(e){alert('Erreur : '+e.message);msgSlot($('av-slot-1'),'Erreur',true);$('av-slot-2').innerHTML=''}
   finally{btn.disabled=false;btn.textContent="👤 Générer (x2)"}
+}
+
+/* LIP-SYNC AVATAR (PUPPETRY) */
+let CURRENT_SPEAK_AVATAR = { url: null, index: 0 };
+
+function openSpeakModal(avatarUrl, index) {
+  CURRENT_SPEAK_AVATAR = { url: avatarUrl, index };
+  $('speakPreview').src = avatarUrl;
+  $('speakText').value = '';
+  $('speakLog').style.display = 'none';
+  $('speakLog').textContent = '';
+  $('speakModal').classList.add('open');
+}
+
+function closeSpeakModal() {
+  $('speakModal').classList.remove('open');
+}
+
+async function generateAvatarSpeech() {
+  const text = $('speakText').value.trim();
+  if (!text) { alert('Écris un texte à dire.'); return; }
+  if (!APP.puppetryKey) { alert('Ajoute ta clé Puppetry dans "Clés API".'); return; }
+  
+  const btn = $('speakGenBtn');
+  const log = $('speakLog');
+  btn.disabled = true;
+  btn.textContent = '⏳ Génération...';
+  log.style.display = 'block';
+  log.textContent = 'Envoi à Puppetry...\n';
+  
+  try {
+    const res = await fetch('https://api.puppetry.com/v1/videos/from-text', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + APP.puppetryKey
+      },
+      body: JSON.stringify({
+        image_url: CURRENT_SPEAK_AVATAR.url,
+        text: text,
+        voice_id: $('speakVoice').value
+      })
+    });
+    
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Erreur API');
+    
+    log.textContent += 'Job créé : ' + data.id + '\nEn attente de la vidéo...\n';
+    log.scrollTop = log.scrollHeight;
+    
+    let videoUrl = null;
+    for (let i = 0; i < 60; i++) {
+      await sleep(3000);
+      const poll = await fetch('https://api.puppetry.com/v1/videos/' + data.id, {
+        headers: { 'Authorization': 'Bearer ' + APP.puppetryKey }
+      });
+      const pdata = await poll.json();
+      
+      if (pdata.status === 'completed') { videoUrl = pdata.video_url; break; }
+      if (pdata.status === 'failed') throw new Error('Échec de la génération');
+      log.textContent += `Statut : ${pdata.status}...\n`;
+      log.scrollTop = log.scrollHeight;
+    }
+    
+    if (!videoUrl) throw new Error('Délai dépassé');
+    
+    const slot = $('av-slot-' + CURRENT_SPEAK_AVATAR.index);
+    slot.innerHTML = '';
+    const vid = document.createElement('video');
+    vid.src = videoUrl; vid.controls = true; vid.autoplay = true; vid.loop = true; vid.muted = true; vid.playsInline = true;
+    vid.style.cssText = 'width:100%;height:100%;object-fit:cover';
+    slot.appendChild(vid);
+    
+    log.textContent += '✅ Vidéo prête !\n';
+    setTimeout(closeSpeakModal, 800);
+    
+  } catch (e) {
+    log.textContent += '✗ Erreur : ' + e.message + '\n';
+    log.scrollTop = log.scrollHeight;
+    alert('Erreur : ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🎬 Générer la vidéo';
+  }
 }
 
 function nearestRatio(w,h){const r=w/h;return [['9:16',9/16],['2:3',2/3],['3:4',3/4],['1:1',1],['4:3',4/3],['3:2',3/2],['16:9',16/9],['21:9',21/9]].sort((a,b)=>Math.abs(a[1]-r)-Math.abs(b[1]-r))[0][0]}
