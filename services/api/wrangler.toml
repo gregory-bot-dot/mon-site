@@ -1,6 +1,13 @@
+
 name = "storylab-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-19"
 
 [observability]
 enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "storylab-db"
+database_id = "7341579c-5a11-407d-b82d-744dffd7b914"
+migrations_dir = "migrations"
