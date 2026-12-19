@@ -1,3 +1,5 @@
+import { verifyFirebaseIdToken } from "./firebase-auth";
+
 export interface Env {
   ENVIRONMENT?: string;
 }
@@ -18,23 +20,57 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/health") {
-      return new Response(
-        JSON.stringify({
+      return Response.json(
+        {
           status: "success",
           service: "STORYLAB API",
           version: "v1",
           environment: env.ENVIRONMENT ?? "development",
-        }),
-        { status: 200, headers: HEADERS }
+        },
+        { headers: HEADERS }
       );
     }
 
-    return new Response(
-      JSON.stringify({
+    if (request.method === "GET" && url.pathname === "/auth-check") {
+      try {
+        await verifyFirebaseIdToken(
+          request.headers.get("Authorization")
+        );
+
+        return Response.json(
+          {
+            status: "success",
+            authenticated: true,
+          },
+          { headers: HEADERS }
+        );
+      } catch (error) {
+        const unavailable =
+          error instanceof Error &&
+          error.message === "Vérification Firebase indisponible";
+
+        return Response.json(
+          {
+            status: "error",
+            authenticated: false,
+            message: unavailable
+              ? "Service de vérification temporairement indisponible"
+              : "Authentification invalide ou expirée",
+          },
+          {
+            status: unavailable ? 503 : 401,
+            headers: HEADERS,
+          }
+        );
+      }
+    }
+
+    return Response.json(
+      {
         status: "error",
         code: "NOT_FOUND",
         message: "Route introuvable",
-      }),
+      },
       { status: 404, headers: HEADERS }
     );
   },
