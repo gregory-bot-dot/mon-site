@@ -167,9 +167,7 @@ if (request.method === "POST" && url.pathname === "/providers") {
     if (
       !body.provider ||
       !allowed.includes(body.provider) ||
-      typeof body.apiKey !== "string" ||
-      !body.apiKey.trim() ||
-      body.apiKey.length > 100000
+      
     ) {
       return Response.json(
         { status: "error", message: "Données invalides" },
@@ -192,9 +190,9 @@ if (
   );
 }
     const encrypted = await encryptApiKey(
-      body.apiKey,
-      env.STORYLAB_ENCRYPTION_KEY
-    );
+  JSON.stringify(apiKeys),
+  env.STORYLAB_ENCRYPTION_KEY
+);
 
     await env.DB.prepare(`
       INSERT INTO provider_connections
