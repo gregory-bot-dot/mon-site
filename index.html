@@ -503,8 +503,12 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 document.addEventListener('DOMContentLoaded',()=>{
-  loadKeys();renderPills();renderStyles();refreshKeyUI();libRender();castInit();crInit();checkResume();
-  document.querySelectorAll('input[type=file][data-target]').forEach(i=>i.addEventListener('change',()=>handlePhotoUpload(i,i.dataset.target)));
+  renderPills();
+  renderStyles();
+
+  document.querySelectorAll('input[type=file][data-target]').forEach(i=>
+    i.addEventListener('change',()=>handlePhotoUpload(i,i.dataset.target))
+  );
 });
 function storylabUpdateAuthButton(authenticated, email = null) {
   const button = document.getElementById('googleAuthBtn');
