@@ -150,6 +150,66 @@ if (request.method === "POST" && url.pathname === "/user-profile") {
     );
   }
 }
+if (request.method === "POST" && url.pathname === "/providers") {
+  try {
+    const claims = await verifyFirebaseIdToken(
+      request.headers.get("Authorization")
+    );
+
+    const userId = await getOrCreateUserId(env.DB, claims.sub);
+    const body = await request.json() as {
+      provider?: string;
+      apiKey?: string;
+    };
+
+    const allowed = ["agnes", "magic-hour", "puppetry"];
+
+    if (
+      !body.provider ||
+      !allowed.includes(body.provider) ||
+      typeof body.apiKey !== "string" ||
+      !body.apiKey.trim() ||
+      body.apiKey.length > 100000
+    ) {
+      return Response.json(
+        { status: "error", message: "Données invalides" },
+        { status: 400, headers: HEADERS }
+      );
+    }
+
+    const encrypted = await encryptApiKey(
+      body.apiKey,
+      env.STORYLAB_ENCRYPTION_KEY
+    );
+
+    await env.DB.prepare(`
+      INSERT INTO provider_connections
+      (id, user_id, provider, encrypted_api_key, encryption_iv, status)
+      VALUES (?, ?, ?, ?, ?, 'pending')
+      ON CONFLICT(user_id, provider) DO UPDATE SET
+        encrypted_api_key = excluded.encrypted_api_key,
+        encryption_iv = excluded.encryption_iv,
+        status = 'pending',
+        updated_at = CURRENT_TIMESTAMP
+    `).bind(
+      crypto.randomUUID(),
+      userId,
+      body.provider,
+      encrypted.encryptedApiKey,
+      encrypted.encryptionIv
+    ).run();
+
+    return Response.json(
+      { status: "success", provider: body.provider, encrypted: true },
+      { headers: HEADERS }
+    );
+  } catch {
+    return Response.json(
+      { status: "error", message: "Enregistrement sécurisé impossible" },
+      { status: 500, headers: HEADERS }
+    );
+  }
+}
     return Response.json(
       {
         status: "error",
