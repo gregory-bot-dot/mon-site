@@ -28,30 +28,51 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 
-async function initializeAuth() {
-  await setPersistence(auth, browserLocalPersistence);
 
+async function initializeAuth() {
   try {
-    await getRedirectResult(auth);
+    await setPersistence(auth, browserLocalPersistence);
+
+    onAuthStateChanged(auth, user => {
+      window.dispatchEvent(
+        new CustomEvent("storylab-auth-state", {
+          detail: {
+            authenticated: !!user,
+            email: user?.email || null
+          }
+        })
+      );
+    });
+
+    const redirectResult = await getRedirectResult(auth);
+
+    if (redirectResult?.user) {
+      console.log(
+        "Storylab : connexion Google restaurée",
+        redirectResult.user.email
+      );
+    }
+
+    await auth.authStateReady();
+
+    const user = auth.currentUser;
+
+    console.log(
+      "Storylab : état final",
+      user ? user.email : "Non connecté"
+    );
+
   } catch (error) {
-    console.error("Erreur connexion Google :", error);
+    console.error("Initialisation Firebase impossible :", error);
+
     window.dispatchEvent(
       new CustomEvent("storylab-auth-error", {
         detail: error.message
       })
     );
   }
+}
 
-  onAuthStateChanged(auth, user => {
-    window.dispatchEvent(
-      new CustomEvent("storylab-auth-state", {
-        detail: {
-          authenticated: !!user,
-          email: user?.email || null
-        }
-      })
-    );
-  });
 }
 
 async function signIn() {
