@@ -4,8 +4,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebas
 import {
   getAuth,
   GoogleAuthProvider,
-  signInWithRedirect,
-  getRedirectResult,
+  signInWithPopup,
   onAuthStateChanged,
   signOut,
   setPersistence,
@@ -21,13 +20,11 @@ const firebaseConfig = {
   appId: "1:78671997097:web:aa99dd77a5beccb17da1b8"
 };
 
-const STORYLAB_API =
-  "https://storylab-api.pasquet-gregory.workers.dev";
+const STORYLAB_API = "https://storylab-api.pasquet-gregory.workers.dev";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
-
 
 async function initializeAuth() {
   try {
@@ -44,22 +41,11 @@ async function initializeAuth() {
       );
     });
 
-    const redirectResult = await getRedirectResult(auth);
-
-    if (redirectResult?.user) {
-      console.log(
-        "Storylab : connexion Google restaurée",
-        redirectResult.user.email
-      );
-    }
-
     await auth.authStateReady();
-
-    const user = auth.currentUser;
 
     console.log(
       "Storylab : état final",
-      user ? user.email : "Non connecté"
+      auth.currentUser?.email || "Non connecté"
     );
 
   } catch (error) {
@@ -73,9 +59,9 @@ async function initializeAuth() {
   }
 }
 
-
 async function signIn() {
-  await signInWithRedirect(auth, provider);
+  const result = await signInWithPopup(auth, provider);
+  return result.user;
 }
 
 async function signOutUser() {
