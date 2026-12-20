@@ -798,53 +798,45 @@ async function saveApiKeys() {
 
 
 
-async function agnesCall(path, payload, tries = 4) {
-  if (APP.cancel) throw new Error('Annulé');
+async function agnesCall(path,payload,tries=4){
+  if(APP.cancel)throw new Error('Annulé');
 
-  const user = window.storylabAuth?.getCurrentUser();
-  if (!user) throw new Error('Connexion Google requise.');
+  const user=window.storylabAuth?.getCurrentUser();
+  if(!user)throw new Error('Connexion Google requise.');
+  if(!APP.keys.length)throw new Error('Clé API Agnes manquante.');
 
-  const token = await user.getIdToken(true);
+  let last;
+  for(let a=0;a<tries;a++){
+    if(APP.cancel)throw new Error('Annulé');
+    const key=APP.keys[Math.floor(Math.random()*APP.keys.length)];
+    try{
+      const res=await fetch(AGNES_BASE+path,{
+        method:'POST',
+        headers:{
+          'Content-Type':'application/json',
+          Authorization:'Bearer '+key
+        },
+        body:JSON.stringify(payload)
+      });
+      const raw=await res.text();
+      let data={};
+      try{data=raw?JSON.parse(raw):{};}catch(e){
+        throw new Error('Réponse non JSON (HTTP '+res.status+') : '+raw.slice(0,200));
+      }
+      if(res.ok)return data;
 
-  const response = await fetch(
-    'https://storylab-api.pasquet-gregory.workers.dev/agnes' + path,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`
-      },
-      body: JSON.stringify(payload)
+      last=new Error(data.error?.message||data.message||('Erreur API '+res.status));
+      if(res.status!==429&&res.status<500){
+        last.fatal=true;
+        throw last;
+      }
+    }catch(e){
+      last=e;
+      if(e.fatal||e.message==='Annulé')throw e;
     }
-  );
-
-  const raw = await response.text();
-  let data = {};
-
-  try {
-    data = raw ? JSON.parse(raw) : {};
-  } catch (e) {
-    throw new Error(
-      `Réponse non JSON (HTTP ${response.status}) : ${raw.slice(0, 250) || 'Réponse vide'}`
-    );
+    await sleep(2000*Math.pow(2,a));
   }
-
-  if (!response.ok) {
-    const message =
-      data.error?.message ||
-      data.message ||
-      'Erreur API Agnes : ' + response.status;
-    const details = data.details
-      ? ' — Détail : ' + String(data.details).slice(0, 500)
-      : '';
-    const retry = data.retryAfter
-      ? ' — Réessayer après : ' + data.retryAfter + ' s'
-      : '';
-
-    throw new Error(message + details + retry);
-  }
-
-  return data;
+  throw last;
 }
 
 async function generateText(system,user){
