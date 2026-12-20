@@ -797,23 +797,49 @@ async function saveApiKeys() {
 }
 
 
-async function agnesCall(path,payload,tries=4){
-  if(!APP.keys.length)throw new Error('Clé API Agnes manquante.');
-  let last;
-  for(let a=0;a<tries;a++){
-    if(APP.cancel)throw new Error('Annulé');
-    const key=APP.keys[Math.floor(Math.random()*APP.keys.length)];
-    try{
-      const res=await fetch(AGNES_BASE+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify(payload)});
-      let data={};try{data=await res.json()}catch(e){}
-      if(res.ok)return data;
-      last=new Error((data.error&&data.error.message)||('Erreur API '+res.status));
-      if(res.status!==429&&res.status<500){last.fatal=true;throw last}
-    }catch(e){last=e;if(e.fatal||e.message==='Annulé')throw e}
-    await sleep(2000*Math.pow(2,a));
+
+async function agnesCall(path, payload, tries = 4) {
+  if (APP.cancel) throw new Error('Annulé');
+
+  const user = window.storylabAuth?.getCurrentUser();
+
+  if (!user) {
+    throw new Error('Connexion Google requise.');
   }
-  throw last;
+
+  const token = await user.getIdToken(true);
+
+  const response = await fetch(
+    'https://storylab-api.pasquet-gregory.workers.dev/agnes' + path,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify(payload)
+    }
+  );
+
+  let data = {};
+
+  try {
+    data = await response.json();
+  } catch (e) {
+    throw new Error('Réponse invalide du serveur Agnes.');
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      data.error?.message ||
+      data.message ||
+      'Erreur API Agnes : ' + response.status
+    );
+  }
+
+  return data;
 }
+
 async function generateText(system,user){
   const d=await agnesCall('/chat/completions',{model:TEXT_MODEL,messages:[{role:'system',content:system},{role:'user',content:user}],temperature:.7});
   return d.choices[0].message.content.trim();
