@@ -1080,10 +1080,17 @@ async function startProduction(preset){
     cur=7;ctrl(7,'active');setStatus('Contrôle…');
     const miss=APP.plans.map((q,i)=>i+1).filter(n=>!APP.plans[n-1].url);
     for(const n of miss){
-      if(APP.cancel)break;
-      try{msgSlot($('slot-'+n),'Essai…');await renderPlan(n)}catch(e){}
-      await sleep(2000);
-    }
+  if(APP.cancel)break;
+  try{
+    msgSlot($('slot-'+n),'Nouvel essai…');
+    await renderPlan(n);
+  }catch(e){
+    const message = e.message || 'Erreur inconnue';
+    msgSlot($('slot-'+n),'Échec : '+message,true);
+    log('IMAGE',`Plan ${n} : ${message}`);
+  }
+  await sleep(2000);
+}
     ctrl(7,'done');cur=8;ctrl(8,'done','Master prêt');setStatus('Terminé','green');
     showMaster();autosave();
     await saveToHistory({type:'STORYLAB',title:((APP.bible&&APP.bible.title)||idea).substring(0,50),style:APP.stylePrompt?APP.style:APP.style,images:APP.plans.map(q=>q.blob||q.url).filter(Boolean)});
