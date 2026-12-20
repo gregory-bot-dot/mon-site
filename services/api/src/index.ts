@@ -9,7 +9,7 @@ export interface Env {
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Access-Control-Allow-Origin": "https://gregory-bot-dot.github.io",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
+"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 
