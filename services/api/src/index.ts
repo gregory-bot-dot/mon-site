@@ -2,6 +2,7 @@ import { verifyFirebaseIdToken } from "./firebase-auth";
 
 export interface Env {
   ENVIRONMENT?: string;
+  DB: D1Database;
 }
 
 const HEADERS = {
@@ -31,6 +32,31 @@ export default {
       );
     }
 
+    if (request.method === "GET" && url.pathname === "/db-health") {
+      try {
+        const result = await env.DB.prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+        ).all();
+
+        return Response.json(
+          {
+            status: "success",
+            database: "connected",
+            tables: result.results.map((row) => row.name),
+          },
+          { headers: HEADERS }
+        );
+      } catch {
+        return Response.json(
+          {
+            status: "error",
+            database: "unavailable",
+          },
+          { status: 500, headers: HEADERS }
+        );
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/auth-check") {
       try {
         await verifyFirebaseIdToken(
@@ -38,10 +64,7 @@ export default {
         );
 
         return Response.json(
-          {
-            status: "success",
-            authenticated: true,
-          },
+          { status: "success", authenticated: true },
           { headers: HEADERS }
         );
       } catch (error) {
