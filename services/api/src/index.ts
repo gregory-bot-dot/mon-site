@@ -227,6 +227,35 @@ if (
     );
   }
 }
+if (request.method === "GET" && url.pathname === "/providers") {
+  try {
+    const claims = await verifyFirebaseIdToken(
+      request.headers.get("Authorization")
+    );
+
+    const userId = await getOrCreateUserId(env.DB, claims.sub);
+
+    const result = await env.DB.prepare(`
+      SELECT provider, status, is_active, priority, created_at, updated_at
+      FROM provider_connections
+      WHERE user_id = ?
+      ORDER BY priority ASC
+    `).bind(userId).all();
+
+    return Response.json(
+      {
+        status: "success",
+        providers: result.results
+      },
+      { headers: HEADERS }
+    );
+  } catch {
+    return Response.json(
+      { status: "error", message: "Consultation des fournisseurs impossible" },
+      { status: 500, headers: HEADERS }
+    );
+  }
+}
     return Response.json(
       {
         status: "error",
