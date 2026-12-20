@@ -1,3 +1,4 @@
+
 import { verifyFirebaseIdToken } from "./firebase-auth";
 import { encryptApiKey, decryptApiKey } from "./crypto";
 
@@ -10,9 +11,10 @@ export interface Env {
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Access-Control-Allow-Origin": "https://gregory-bot-dot.github.io",
-"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
+
 async function getOrCreateUserId(
   db: D1Database,
   firebaseUid: string
@@ -38,10 +40,13 @@ async function getOrCreateUserId(
     .bind(firebaseUid)
     .first<{ id: string }>();
 
-  if (!user) throw new Error("Impossible de créer le profil utilisateur.");
+  if (!user) {
+    throw new Error("Impossible de créer le profil utilisateur.");
+  }
 
   return user.id;
 }
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -63,43 +68,43 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/db-health") {
-  try {
-    await verifyFirebaseIdToken(
-      request.headers.get("Authorization")
-    );
+      try {
+        await verifyFirebaseIdToken(
+          request.headers.get("Authorization")
+        );
 
-    const result = await env.DB.prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
-    ).all();
+        const result = await env.DB.prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+        ).all();
 
-    return Response.json(
-      {
-        status: "success",
-        database: "connected",
-        tables: result.results.map((row) => row.name),
-      },
-      { headers: HEADERS }
-    );
-  } catch (error) {
-    const unavailable =
-      error instanceof Error &&
-      error.message === "Vérification Firebase indisponible";
+        return Response.json(
+          {
+            status: "success",
+            database: "connected",
+            tables: result.results.map((row) => row.name),
+          },
+          { headers: HEADERS }
+        );
+      } catch (error) {
+        const unavailable =
+          error instanceof Error &&
+          error.message === "Vérification Firebase indisponible";
 
-    return Response.json(
-      {
-        status: "error",
-        authenticated: false,
-        message: unavailable
-          ? "Service de vérification temporairement indisponible"
-          : "Authentification invalide ou expirée",
-      },
-      {
-        status: unavailable ? 503 : 401,
-        headers: HEADERS,
+        return Response.json(
+          {
+            status: "error",
+            authenticated: false,
+            message: unavailable
+              ? "Service de vérification temporairement indisponible"
+              : "Authentification invalide ou expirée",
+          },
+          {
+            status: unavailable ? 503 : 401,
+            headers: HEADERS,
+          }
+        );
       }
-    );
-  }
-}
+    }
 
     if (request.method === "GET" && url.pathname === "/auth-check") {
       try {
@@ -131,131 +136,262 @@ export default {
         );
       }
     }
-if (request.method === "POST" && url.pathname === "/user-profile") {
-  try {
-    const claims = await verifyFirebaseIdToken(
-      request.headers.get("Authorization")
-    );
 
-    const userId = await getOrCreateUserId(env.DB, claims.sub);
+    if (request.method === "POST" && url.pathname === "/user-profile") {
+      try {
+        const claims = await verifyFirebaseIdToken(
+          request.headers.get("Authorization")
+        );
 
-    return Response.json(
-      { status: "success", profile: "ready", userId },
-      { headers: HEADERS }
-    );
-  } catch {
-    return Response.json(
-      { status: "error", message: "Authentification ou profil invalide" },
-      { status: 401, headers: HEADERS }
-    );
-  }
-}
-if (request.method === "POST" && url.pathname === "/providers") {
-  try {
-    const claims = await verifyFirebaseIdToken(
-      request.headers.get("Authorization")
-    );
+        const userId = await getOrCreateUserId(env.DB, claims.sub);
 
-    const userId = await getOrCreateUserId(env.DB, claims.sub);
-    const body = await request.json() as {
-      provider?: string;
-      apiKey?: string | string[];
-    };
-
-    const allowed = ["agnes", "magic-hour", "puppetry"];
-
-    if (
-      !body.provider ||
-      !allowed.includes(body.provider)
-      
-    ) {
-      return Response.json(
-        { status: "error", message: "Données invalides" },
-        { status: 400, headers: HEADERS }
-      );
+        return Response.json(
+          { status: "success", profile: "ready", userId },
+          { headers: HEADERS }
+        );
+      } catch {
+        return Response.json(
+          {
+            status: "error",
+            message: "Authentification ou profil invalide",
+          },
+          { status: 401, headers: HEADERS }
+        );
+      }
     }
-const apiKeys = (
-  Array.isArray(body.apiKey) ? body.apiKey : [body.apiKey]
-).filter((key): key is string => typeof key === "string")
- .map(key => key.trim());
 
-if (
-  apiKeys.length === 0 ||
-  apiKeys.length > 20 ||
-  apiKeys.some(key => !key || key.length > 100000)
-) {
-  return Response.json(
-    { status: "error", message: "Clés API invalides" },
-    { status: 400, headers: HEADERS }
-  );
-}
-    const encrypted = await encryptApiKey(
-  JSON.stringify(apiKeys),
-  env.STORYLAB_ENCRYPTION_KEY
-);
+    if (request.method === "POST" && url.pathname === "/providers") {
+      try {
+        const claims = await verifyFirebaseIdToken(
+          request.headers.get("Authorization")
+        );
 
-    await env.DB.prepare(`
-      INSERT INTO provider_connections
-      (id, user_id, provider, encrypted_api_key, encryption_iv, status)
-      VALUES (?, ?, ?, ?, ?, 'pending')
-      ON CONFLICT(user_id, provider) DO UPDATE SET
-        encrypted_api_key = excluded.encrypted_api_key,
-        encryption_iv = excluded.encryption_iv,
-        status = 'pending',
-        updated_at = CURRENT_TIMESTAMP
-    `).bind(
-      crypto.randomUUID(),
-      userId,
-      body.provider,
-      encrypted.encryptedApiKey,
-      encrypted.encryptionIv
-    ).run();
+        const userId = await getOrCreateUserId(env.DB, claims.sub);
 
-    return Response.json(
-{
-  status: "success",
-  provider: body.provider,
-  encrypted: true,
-  keyCount: apiKeys.length
-},
-      { headers: HEADERS }
-    );
-  } catch {
-    return Response.json(
-      { status: "error", message: "Enregistrement sécurisé impossible" },
-      { status: 500, headers: HEADERS }
-    );
-  }
-}
-if (request.method === "GET" && url.pathname === "/providers") {
-  try {
-    const claims = await verifyFirebaseIdToken(
-      request.headers.get("Authorization")
-    );
+        const body = await request.json() as {
+          provider?: string;
+          apiKey?: string | string[];
+        };
 
-    const userId = await getOrCreateUserId(env.DB, claims.sub);
+        const allowed = ["agnes", "magic-hour", "puppetry"];
 
-    const result = await env.DB.prepare(`
-      SELECT provider, status, is_active, priority, created_at, updated_at
-      FROM provider_connections
-      WHERE user_id = ?
-      ORDER BY priority ASC
-    `).bind(userId).all();
+        if (!body.provider || !allowed.includes(body.provider)) {
+          return Response.json(
+            { status: "error", message: "Données invalides" },
+            { status: 400, headers: HEADERS }
+          );
+        }
 
-    return Response.json(
-      {
-        status: "success",
-        providers: result.results
-      },
-      { headers: HEADERS }
-    );
-  } catch {
-    return Response.json(
-      { status: "error", message: "Consultation des fournisseurs impossible" },
-      { status: 500, headers: HEADERS }
-    );
-  }
-}
+        const apiKeys = (
+          Array.isArray(body.apiKey) ? body.apiKey : [body.apiKey]
+        )
+          .filter((key): key is string => typeof key === "string")
+          .map((key) => key.trim());
+
+        if (
+          apiKeys.length === 0 ||
+          apiKeys.length > 20 ||
+          apiKeys.some((key) => !key || key.length > 100000)
+        ) {
+          return Response.json(
+            { status: "error", message: "Clés API invalides" },
+            { status: 400, headers: HEADERS }
+          );
+        }
+
+        const encrypted = await encryptApiKey(
+          JSON.stringify(apiKeys),
+          env.STORYLAB_ENCRYPTION_KEY
+        );
+
+        await env.DB.prepare(`
+          INSERT INTO provider_connections
+          (id, user_id, provider, encrypted_api_key, encryption_iv, status)
+          VALUES (?, ?, ?, ?, ?, 'pending')
+          ON CONFLICT(user_id, provider) DO UPDATE SET
+            encrypted_api_key = excluded.encrypted_api_key,
+            encryption_iv = excluded.encryption_iv,
+            status = 'pending',
+            updated_at = CURRENT_TIMESTAMP
+        `).bind(
+          crypto.randomUUID(),
+          userId,
+          body.provider,
+          encrypted.encryptedApiKey,
+          encrypted.encryptionIv
+        ).run();
+
+        return Response.json(
+          {
+            status: "success",
+            provider: body.provider,
+            encrypted: true,
+            keyCount: apiKeys.length,
+          },
+          { headers: HEADERS }
+        );
+      } catch {
+        return Response.json(
+          {
+            status: "error",
+            message: "Enregistrement sécurisé impossible",
+          },
+          { status: 500, headers: HEADERS }
+        );
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/providers") {
+      try {
+        const claims = await verifyFirebaseIdToken(
+          request.headers.get("Authorization")
+        );
+
+        const userId = await getOrCreateUserId(env.DB, claims.sub);
+
+        const result = await env.DB.prepare(`
+          SELECT provider, status, is_active, priority, created_at, updated_at
+          FROM provider_connections
+          WHERE user_id = ?
+          ORDER BY priority ASC
+        `).bind(userId).all();
+
+        return Response.json(
+          {
+            status: "success",
+            providers: result.results,
+          },
+          { headers: HEADERS }
+        );
+      } catch {
+        return Response.json(
+          {
+            status: "error",
+            message: "Consultation des fournisseurs impossible",
+          },
+          { status: 500, headers: HEADERS }
+        );
+      }
+    }
+
+    // PROXY AGNES
+    if (
+      request.method === "POST" &&
+      url.pathname.startsWith("/agnes/")
+    ) {
+      try {
+        const claims = await verifyFirebaseIdToken(
+          request.headers.get("Authorization")
+        );
+
+        const userId = await getOrCreateUserId(env.DB, claims.sub);
+
+        const path = url.pathname.replace("/agnes", "");
+
+        if (
+          path !== "/chat/completions" &&
+          path !== "/images/generations"
+        ) {
+          return Response.json(
+            {
+              status: "error",
+              message: "Route Agnes non autorisée",
+            },
+            { status: 404, headers: HEADERS }
+          );
+        }
+
+        const connection = await env.DB.prepare(`
+          SELECT encrypted_api_key, encryption_iv
+          FROM provider_connections
+          WHERE user_id = ? AND provider = 'agnes'
+        `).bind(userId).first<{
+          encrypted_api_key: string;
+          encryption_iv: string;
+        }>();
+
+        if (!connection) {
+          return Response.json(
+            {
+              status: "error",
+              message: "Clés Agnes introuvables",
+            },
+            { status: 404, headers: HEADERS }
+          );
+        }
+
+        const decrypted = await decryptApiKey(
+          connection.encrypted_api_key,
+          connection.encryption_iv,
+          env.STORYLAB_ENCRYPTION_KEY
+        );
+
+        const keys = JSON.parse(decrypted) as string[];
+
+        if (
+          !Array.isArray(keys) ||
+          keys.length === 0 ||
+          keys.length > 20 ||
+          keys.some((key) => typeof key !== "string" || !key)
+        ) {
+          throw new Error("Clés Agnes invalides");
+        }
+
+        const payload = await request.json();
+        let lastResponse: Response | null = null;
+
+        for (const apiKey of keys) {
+          const upstream = await fetch(
+            `https://apihub.agnes-ai.com/v1${path}`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${apiKey}`,
+              },
+              body: JSON.stringify(payload),
+            }
+          );
+
+          if (upstream.ok) {
+            return new Response(await upstream.text(), {
+              status: upstream.status,
+              headers: HEADERS,
+            });
+          }
+
+          lastResponse = upstream;
+
+          if (upstream.status !== 429 && upstream.status < 500) {
+            return new Response(await upstream.text(), {
+              status: upstream.status,
+              headers: HEADERS,
+            });
+          }
+        }
+
+        return new Response(
+          lastResponse
+            ? await lastResponse.text()
+            : JSON.stringify({
+                error: "Aucune clé Agnes disponible",
+              }),
+          {
+            status: lastResponse?.status ?? 503,
+            headers: HEADERS,
+          }
+        );
+      } catch {
+        return Response.json(
+          {
+            status: "error",
+            message: "Appel Agnes impossible",
+          },
+          { status: 500, headers: HEADERS }
+        );
+      }
+    }
+
     return Response.json(
       {
         status: "error",
