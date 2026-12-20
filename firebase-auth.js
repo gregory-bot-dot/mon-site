@@ -73,7 +73,6 @@ async function initializeAuth() {
   }
 }
 
-}
 
 async function signIn() {
   await signInWithRedirect(auth, provider);
