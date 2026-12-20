@@ -212,7 +212,12 @@ if (
     ).run();
 
     return Response.json(
-      { status: "success", provider: body.provider, encrypted: true },
+{
+  status: "success",
+  provider: body.provider,
+  encrypted: true,
+  keyCount: apiKeys.length
+},
       { headers: HEADERS }
     );
   } catch {
