@@ -472,7 +472,54 @@ document.addEventListener('DOMContentLoaded',()=>{
   loadKeys();renderPills();renderStyles();refreshKeyUI();libRender();castInit();crInit();checkResume();
   document.querySelectorAll('input[type=file][data-target]').forEach(i=>i.addEventListener('change',()=>handlePhotoUpload(i,i.dataset.target)));
 });
+function storylabUpdateAuthButton(authenticated, email = null) {
+  const button = document.getElementById('googleAuthBtn');
+  if (!button) return;
 
+  const dot = button.querySelector('.dot');
+  const label = button.querySelector('span');
+
+  if (authenticated) {
+    label.textContent = email || 'Compte connecté';
+    dot.className = 'dot green';
+    button.title = 'Appuyer pour se déconnecter';
+  } else {
+    label.textContent = 'Connexion Google';
+    dot.className = 'dot';
+    button.title = 'Se connecter avec Google';
+  }
+}
+
+async function storylabToggleAuth() {
+  try {
+    if (!window.storylabAuth) {
+      throw new Error('Firebase est en cours de chargement. Réessaie dans quelques secondes.');
+    }
+
+    if (window.storylabAuth.getCurrentUser()) {
+      await window.storylabAuth.signOut();
+    } else {
+      await window.storylabAuth.signIn();
+    }
+  } catch (error) {
+    alert(error.message || 'Erreur de connexion Google.');
+  }
+}
+
+window.addEventListener('storylab-auth-state', event => {
+  const { authenticated, email } = event.detail;
+  storylabUpdateAuthButton(authenticated, email);
+
+  if (authenticated) {
+    window.storylabAuth.checkApiAuth()
+      .then(() => console.log('Storylab API : authentification validée'))
+      .catch(error => console.error('Vérification API :', error.message));
+  }
+});
+
+window.addEventListener('storylab-auth-error', event => {
+  console.error('Erreur Firebase :', event.detail);
+});
 function switchTab(id){
   $('home').classList.add('hidden');$('backBtn').classList.remove('hidden');
   ['studio','avatar','history','lib'].forEach(t=>{
