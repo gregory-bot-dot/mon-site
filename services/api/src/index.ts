@@ -131,7 +131,25 @@ export default {
         );
       }
     }
+if (request.method === "POST" && url.pathname === "/user-profile") {
+  try {
+    const claims = await verifyFirebaseIdToken(
+      request.headers.get("Authorization")
+    );
 
+    const userId = await getOrCreateUserId(env.DB, claims.sub);
+
+    return Response.json(
+      { status: "success", profile: "ready", userId },
+      { headers: HEADERS }
+    );
+  } catch {
+    return Response.json(
+      { status: "error", message: "Authentification ou profil invalide" },
+      { status: 401, headers: HEADERS }
+    );
+  }
+}
     return Response.json(
       {
         status: "error",
