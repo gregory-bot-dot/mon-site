@@ -584,10 +584,6 @@ window.addEventListener('storylab-auth-state', event => {
     .catch(error => console.error('Vérification API :', error.message));
 });
 
-  } else {
-    if (gate) gate.hidden = false;
-  }
-});
 
 window.addEventListener('storylab-auth-error', event => {
   console.error('Erreur Firebase :', event.detail);
