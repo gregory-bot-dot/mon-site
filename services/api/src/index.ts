@@ -3,6 +3,7 @@ import { verifyFirebaseIdToken } from "./firebase-auth";
 export interface Env {
   ENVIRONMENT?: string;
   DB: D1Database;
+  STORYLAB_ENCRYPTION_KEY: string;
 }
 
 const HEADERS = {
