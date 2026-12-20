@@ -338,7 +338,6 @@ export default {
         }
 
         const payload = await request.json();
-        let lastResponse: Response | null = null;
 
         for (const apiKey of keys) {
           const upstream = await fetch(
@@ -347,40 +346,62 @@ export default {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
+                "Accept": "application/json",
                 Authorization: `Bearer ${apiKey}`,
               },
               body: JSON.stringify(payload),
             }
           );
 
+          const raw = await upstream.text();
+
+          // ARRÊT IMMÉDIAT EN CAS DE LIMITE 429
+          if (upstream.status === 429) {
+            const headers = new Headers(HEADERS);
+            const retryAfter = upstream.headers.get("Retry-After");
+
+            if (retryAfter) {
+              headers.set("Retry-After", retryAfter);
+            }
+
+            return new Response(
+              JSON.stringify({
+                status: "error",
+                code: "RATE_LIMITED",
+                message: "Limite temporaire Agnes / Cloudflare.",
+                retryAfter: retryAfter || "30",
+                details: raw.slice(0, 1000),
+              }),
+              {
+                status: 429,
+                headers,
+              }
+            );
+          }
+
           if (upstream.ok) {
-            return new Response(await upstream.text(), {
+            return new Response(raw, {
               status: upstream.status,
               headers: HEADERS,
             });
           }
 
-          lastResponse = upstream;
-
-          if (upstream.status !== 429 && upstream.status < 500) {
-            return new Response(await upstream.text(), {
+          if (upstream.status < 500) {
+            return new Response(raw, {
               status: upstream.status,
               headers: HEADERS,
             });
           }
         }
 
-        return new Response(
-          lastResponse
-            ? await lastResponse.text()
-            : JSON.stringify({
-                error: "Aucune clé Agnes disponible",
-              }),
+        return Response.json(
           {
-            status: lastResponse?.status ?? 503,
-            headers: HEADERS,
-          }
+            status: "error",
+            message: "Les clés Agnes n'ont pas permis de générer l'image.",
+          },
+          { status: 503, headers: HEADERS }
         );
+
       } catch {
         return Response.json(
           {
