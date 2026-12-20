@@ -159,7 +159,7 @@ if (request.method === "POST" && url.pathname === "/providers") {
     const userId = await getOrCreateUserId(env.DB, claims.sub);
     const body = await request.json() as {
       provider?: string;
-      apiKey?: string;
+      apiKey?: string | string[];
     };
 
     const allowed = ["agnes", "magic-hour", "puppetry"];
@@ -176,7 +176,21 @@ if (request.method === "POST" && url.pathname === "/providers") {
         { status: 400, headers: HEADERS }
       );
     }
+const apiKeys = (
+  Array.isArray(body.apiKey) ? body.apiKey : [body.apiKey]
+).filter((key): key is string => typeof key === "string")
+ .map(key => key.trim());
 
+if (
+  apiKeys.length === 0 ||
+  apiKeys.length > 20 ||
+  apiKeys.some(key => !key || key.length > 100000)
+) {
+  return Response.json(
+    { status: "error", message: "Clés API invalides" },
+    { status: 400, headers: HEADERS }
+  );
+}
     const encrypted = await encryptApiKey(
       body.apiKey,
       env.STORYLAB_ENCRYPTION_KEY
