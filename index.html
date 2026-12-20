@@ -821,13 +821,16 @@ async function agnesCall(path, payload, tries = 4) {
     }
   );
 
-  let data = {};
+  const raw = await response.text();
+let data = {};
 
-  try {
-    data = await response.json();
-  } catch (e) {
-    throw new Error('Réponse invalide du serveur Agnes.');
-  }
+try {
+  data = raw ? JSON.parse(raw) : {};
+} catch (e) {
+  throw new Error(
+    `Réponse non JSON (HTTP ${response.status}) : ${raw.slice(0, 250) || 'Réponse vide'}`
+  );
+}
 
   if (!response.ok) {
     throw new Error(
