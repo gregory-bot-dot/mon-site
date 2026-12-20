@@ -546,12 +546,28 @@ async function storylabToggleAuth() {
 
 window.addEventListener('storylab-auth-state', event => {
   const { authenticated, email } = event.detail;
+  const gate = document.getElementById('storylabGate');
+
   storylabUpdateAuthButton(authenticated, email);
 
   if (authenticated) {
+    loadKeys();
+    refreshKeyUI();
+    libRender();
+    castInit();
+    crInit();
+    checkResume();
+
+    if (gate) gate.hidden = true;
+
     window.storylabAuth.checkApiAuth()
       .then(() => console.log('Storylab API : authentification validée'))
-      .catch(error => console.error('Vérification API :', error.message));
+      .catch(error => {
+        console.error('Vérification API :', error.message);
+      });
+
+  } else {
+    if (gate) gate.hidden = false;
   }
 });
 
