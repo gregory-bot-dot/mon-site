@@ -735,13 +735,67 @@ function loadKeys(){
 }
 function openApiModal(){$('apiModal').classList.add('open');$('apiKeyInput').value=APP.keys.join('\n');$('mhKeyInput').value=APP.mhKey;$('puppetryKeyInput').value=APP.puppetryKey||'';}
 function closeApiModal(){$('apiModal').classList.remove('open')}
-function saveApiKeys(){
-  const keys=$('apiKeyInput').value.split('\n').map(k=>k.trim()).filter(k=>k.startsWith('sk-'));
-  APP.keys=keys; localStorage.setItem('storylab_keys',JSON.stringify(keys));
-  APP.mhKey=$('mhKeyInput').value.trim(); localStorage.setItem('storylab_mh_key',APP.mhKey);
-  APP.puppetryKey=$('puppetryKeyInput').value.trim(); localStorage.setItem('storylab_puppetry_key',APP.puppetryKey);
-  refreshKeyUI();closeApiModal();
+
+async function saveApiKeys() {
+  const keys = $('apiKeyInput').value
+    .split('\n')
+    .map(k => k.trim())
+    .filter(k => k.startsWith('sk-'));
+
+  if (!keys.length) {
+    alert('Ajoute au moins une clé API Agnes valide.');
+    return;
+  }
+
+  try {
+    const user = window.storylabAuth?.getCurrentUser();
+
+    if (!user) {
+      throw new Error('Connexion Google requise.');
+    }
+
+    const token = await user.getIdToken(true);
+
+    const response = await fetch(
+      'https://storylab-api.pasquet-gregory.workers.dev/providers',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          provider: 'agnes',
+          apiKey: keys
+        })
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || result.status !== 'success') {
+      throw new Error(result.message || 'Enregistrement Agnes impossible.');
+    }
+
+    APP.keys = keys;
+    localStorage.setItem('storylab_keys', JSON.stringify(keys));
+
+    APP.mhKey = $('mhKeyInput').value.trim();
+    localStorage.setItem('storylab_mh_key', APP.mhKey);
+
+    APP.puppetryKey = $('puppetryKeyInput').value.trim();
+    localStorage.setItem('storylab_puppetry_key', APP.puppetryKey);
+
+    refreshKeyUI();
+    closeApiModal();
+
+    alert(`Clés Agnes enregistrées sur le serveur (${result.keyCount}).`);
+
+  } catch (error) {
+    alert(error.message || 'Erreur lors de l’enregistrement.');
+  }
 }
+
 
 async function agnesCall(path,payload,tries=4){
   if(!APP.keys.length)throw new Error('Clé API Agnes manquante.');
