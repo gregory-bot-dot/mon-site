@@ -33,29 +33,43 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/db-health") {
-      try {
-        const result = await env.DB.prepare(
-          "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
-        ).all();
+  try {
+    await verifyFirebaseIdToken(
+      request.headers.get("Authorization")
+    );
 
-        return Response.json(
-          {
-            status: "success",
-            database: "connected",
-            tables: result.results.map((row) => row.name),
-          },
-          { headers: HEADERS }
-        );
-      } catch {
-        return Response.json(
-          {
-            status: "error",
-            database: "unavailable",
-          },
-          { status: 500, headers: HEADERS }
-        );
+    const result = await env.DB.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+    ).all();
+
+    return Response.json(
+      {
+        status: "success",
+        database: "connected",
+        tables: result.results.map((row) => row.name),
+      },
+      { headers: HEADERS }
+    );
+  } catch (error) {
+    const unavailable =
+      error instanceof Error &&
+      error.message === "Vérification Firebase indisponible";
+
+    return Response.json(
+      {
+        status: "error",
+        authenticated: false,
+        message: unavailable
+          ? "Service de vérification temporairement indisponible"
+          : "Authentification invalide ou expirée",
+      },
+      {
+        status: unavailable ? 503 : 401,
+        headers: HEADERS,
       }
-    }
+    );
+  }
+}
 
     if (request.method === "GET" && url.pathname === "/auth-check") {
       try {
