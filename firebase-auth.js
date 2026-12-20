@@ -13,7 +13,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyD2WieZTFJcRheVm6All76iLn0O7QY5g",
+  apiKey: "AIzaSyD2WieZTFJcRheVm6All76iLn0O7Yq5g",
   authDomain: "storylab-1b37e.firebaseapp.com",
   projectId: "storylab-1b37e",
   storageBucket: "storylab-1b37e.firebasestorage.app",
