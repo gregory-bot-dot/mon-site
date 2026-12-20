@@ -13,7 +13,35 @@ const HEADERS = {
 "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
+async function getOrCreateUserId(
+  db: D1Database,
+  firebaseUid: string
+): Promise<string> {
+  const existing = await db
+    .prepare("SELECT id FROM users WHERE firebase_uid = ?")
+    .bind(firebaseUid)
+    .first<{ id: string }>();
 
+  if (existing) return existing.id;
+
+  const id = crypto.randomUUID();
+
+  await db
+    .prepare(
+      "INSERT OR IGNORE INTO users (id, firebase_uid) VALUES (?, ?)"
+    )
+    .bind(id, firebaseUid)
+    .run();
+
+  const user = await db
+    .prepare("SELECT id FROM users WHERE firebase_uid = ?")
+    .bind(firebaseUid)
+    .first<{ id: string }>();
+
+  if (!user) throw new Error("Impossible de créer le profil utilisateur.");
+
+  return user.id;
+}
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
