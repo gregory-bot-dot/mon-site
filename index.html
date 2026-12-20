@@ -550,21 +550,39 @@ window.addEventListener('storylab-auth-state', event => {
 
   storylabUpdateAuthButton(authenticated, email);
 
-  if (authenticated) {
-    loadKeys();
-    refreshKeyUI();
-    libRender();
-    castInit();
-    crInit();
-    checkResume();
+  if (!authenticated) {
+    if (gate) gate.hidden = false;
+    window.storylabInitialized = false;
+    return;
+  }
 
-    if (gate) gate.hidden = true;
+  // Déverrouiller immédiatement après confirmation Firebase
+  if (gate) gate.hidden = true;
 
-    window.storylabAuth.checkApiAuth()
-      .then(() => console.log('Storylab API : authentification validée'))
-      .catch(error => {
-        console.error('Vérification API :', error.message);
-      });
+  // Initialiser le site une seule fois
+  if (!window.storylabInitialized) {
+    window.storylabInitialized = true;
+
+    [
+      loadKeys,
+      refreshKeyUI,
+      libRender,
+      castInit,
+      crInit,
+      checkResume
+    ].forEach(fn => {
+      try {
+        fn();
+      } catch (error) {
+        console.error('Initialisation Storylab :', error);
+      }
+    });
+  }
+
+  window.storylabAuth.checkApiAuth()
+    .then(() => console.log('Storylab API : authentification validée'))
+    .catch(error => console.error('Vérification API :', error.message));
+});
 
   } else {
     if (gate) gate.hidden = false;
