@@ -537,14 +537,7 @@ async function storylabToggleAuth() {
     if (window.storylabAuth.getCurrentUser()) {
       await window.storylabAuth.signOut();
     } else {
-      const user = await window.storylabAuth.signIn();
-
-      window.dispatchEvent(new CustomEvent('storylab-auth-state', {
-        detail: {
-          authenticated: true,
-          email: user?.email || null
-        }
-      }));
+      await window.storylabAuth.signIn();
     }
   } catch (error) {
     alert(error.message || 'Erreur de connexion Google.');
