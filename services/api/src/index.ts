@@ -166,7 +166,7 @@ if (request.method === "POST" && url.pathname === "/providers") {
 
     if (
       !body.provider ||
-      !allowed.includes(body.provider) ||
+      !allowed.includes(body.provider)
       
     ) {
       return Response.json(
