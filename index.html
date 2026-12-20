@@ -802,10 +802,7 @@ async function agnesCall(path, payload, tries = 4) {
   if (APP.cancel) throw new Error('Annulé');
 
   const user = window.storylabAuth?.getCurrentUser();
-
-  if (!user) {
-    throw new Error('Connexion Google requise.');
-  }
+  if (!user) throw new Error('Connexion Google requise.');
 
   const token = await user.getIdToken(true);
 
@@ -822,22 +819,29 @@ async function agnesCall(path, payload, tries = 4) {
   );
 
   const raw = await response.text();
-let data = {};
+  let data = {};
 
-try {
-  data = raw ? JSON.parse(raw) : {};
-} catch (e) {
-  throw new Error(
-    `Réponse non JSON (HTTP ${response.status}) : ${raw.slice(0, 250) || 'Réponse vide'}`
-  );
-}
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    throw new Error(
+      `Réponse non JSON (HTTP ${response.status}) : ${raw.slice(0, 250) || 'Réponse vide'}`
+    );
+  }
 
   if (!response.ok) {
-    throw new Error(
+    const message =
       data.error?.message ||
       data.message ||
-      'Erreur API Agnes : ' + response.status
-    );
+      'Erreur API Agnes : ' + response.status;
+    const details = data.details
+      ? ' — Détail : ' + String(data.details).slice(0, 500)
+      : '';
+    const retry = data.retryAfter
+      ? ' — Réessayer après : ' + data.retryAfter + ' s'
+      : '';
+
+    throw new Error(message + details + retry);
   }
 
   return data;
