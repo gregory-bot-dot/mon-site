@@ -93,7 +93,23 @@ async function checkApiAuth() {
     throw new Error(result.message || "Authentification refusée.");
   }
 
-  return result;
+    const profileResponse = await fetch(
+    `${STORYLAB_API}/user-profile`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  );
+
+  const profile = await profileResponse.json();
+
+  if (!profileResponse.ok) {
+    throw new Error(profile.message || "Profil utilisateur indisponible.");
+  }
+
+  return { ...result, profile };
 }
 
 window.storylabAuth = {
