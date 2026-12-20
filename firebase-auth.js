@@ -1,0 +1,102 @@
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithRedirect,
+  getRedirectResult,
+  onAuthStateChanged,
+  signOut,
+  setPersistence,
+  browserLocalPersistence
+} from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyD2WieZTFJcRheVm6All76iLn0O7QY5g",
+  authDomain: "storylab-1b37e.firebaseapp.com",
+  projectId: "storylab-1b37e",
+  storageBucket: "storylab-1b37e.firebasestorage.app",
+  messagingSenderId: "78671997097",
+  appId: "1:78671997097:web:aa99dd77a5beccb17da1b8"
+};
+
+const STORYLAB_API =
+  "https://storylab-api.pasquet-gregory.workers.dev";
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const provider = new GoogleAuthProvider();
+
+async function initializeAuth() {
+  await setPersistence(auth, browserLocalPersistence);
+
+  try {
+    await getRedirectResult(auth);
+  } catch (error) {
+    console.error("Erreur connexion Google :", error);
+    window.dispatchEvent(
+      new CustomEvent("storylab-auth-error", {
+        detail: error.message
+      })
+    );
+  }
+
+  onAuthStateChanged(auth, user => {
+    window.dispatchEvent(
+      new CustomEvent("storylab-auth-state", {
+        detail: {
+          authenticated: !!user,
+          email: user?.email || null
+        }
+      })
+    );
+  });
+}
+
+async function signIn() {
+  await signInWithRedirect(auth, provider);
+}
+
+async function signOutUser() {
+  await signOut(auth);
+}
+
+async function checkApiAuth() {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error("Connexion Google requise.");
+  }
+
+  const token = await user.getIdToken(true);
+
+  const response = await fetch(
+    `${STORYLAB_API}/auth-check`,
+    {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Authentification refusée.");
+  }
+
+  return result;
+}
+
+window.storylabAuth = {
+  signIn,
+  signOut: signOutUser,
+  checkApiAuth,
+  getCurrentUser: () => auth.currentUser
+};
+
+initializeAuth().catch(error => {
+  console.error("Initialisation Firebase impossible :", error);
+});
