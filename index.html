@@ -624,20 +624,27 @@ function saveApiKeys(){
   refreshKeyUI();closeApiModal();
 }
 
-async function agnesCall(path,payload,tries=4){
+async function agnesCall(path,payload,tries=3){
   if(!APP.keys.length)throw new Error('Clé API Agnes manquante.');
+  if(APP.quotaBlocked)throw new Error('Agnes temporairement indisponible : relancez la production plus tard.');
   let last;
-  for(let a=0;a<tries;a++){
+  for(let a=0;a<Math.min(tries,3);a++){
     if(APP.cancel)throw new Error('Annulé');
-    const key=APP.keys[Math.floor(Math.random()*APP.keys.length)];
+    const key=APP.keys[0];
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),60000);
     try{
-      const res=await fetch(AGNES_BASE+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify(payload)});
+      const res=await fetch(AGNES_BASE+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify(payload),signal:controller.signal});
       let data={};try{data=await res.json()}catch(e){}
       if(res.ok)return data;
       last=new Error((data.error&&data.error.message)||('Erreur API '+res.status));
-      if(res.status!==429&&res.status<500){last.fatal=true;throw last}
+      if(res.status===429||/\b1015\b|quota|rate.limit/i.test(last.message)){
+        APP.quotaBlocked=true;last.fatal=true;throw last;
+      }
+      if(res.status<500){last.fatal=true;throw last}
     }catch(e){last=e;if(e.fatal||e.message==='Annulé')throw e}
-    await sleep(2000*Math.pow(2,a));
+    finally{clearTimeout(timer)}
+    if(a+1<Math.min(tries,3))await sleep(2000*Math.pow(2,a));
   }
   throw last;
 }
@@ -667,7 +674,7 @@ async function generateImage(prompt,ratio='9:16',seed,ref){
     catch(e){
       if(p.extra_body.response_format==='b64_json'&&/format|b64|base64/i.test(e.message)){p.extra_body.response_format='url';continue}
       if(p.seed!=null&&/seed/i.test(e.message)){delete p.seed;continue}
-      if(p.image&&e.fatal){delete p.image;APP.noRef=true;continue}
+      if(p.image&&e.fatal&&!APP.quotaBlocked){delete p.image;APP.noRef=true;continue}
       throw e;
     }
   }
@@ -825,7 +832,7 @@ async function startProduction(preset){
   if(!idea&&!cast.length){alert('Décris une idée ou ajoute une photo.');return}
   if(!APP.keys.length){openApiModal();return}
   
-  APP.busy=true;APP.cancel=false;MASTER.token++;MASTER.playing=false;
+  APP.busy=true;APP.cancel=false;APP.quotaBlocked=false;MASTER.token++;MASTER.playing=false;
   const total=parseInt($('totalDur').value)||60;
   const count=preset?preset.plans.length:(parseInt($('planCountSelect').value)||10);
   
@@ -875,13 +882,14 @@ async function startProduction(preset){
       $('livePercent').textContent=Math.round((i-1)/count*100)+'%';$('liveProgress').style.width=((i-1)/count*100)+'%';
       try{await renderPlan(i);$('liveImage').src=APP.plans[i-1].url;autosave()}
       catch(e){if(e.message==='Annulé')throw e;msgSlot($('slot-'+i),'Erreur',true);log('ERREUR',`Plan ${i} : ${e.message}`);}
+      if(APP.quotaBlocked){log('QUOTA','Agnes indisponible : arrêt des appels restants.');break;}
       if(i<count)await sleep(3500);
     }
     $('livePercent').textContent='100%';$('liveProgress').style.width='100%';ctrl(6,'done');
     cur=7;ctrl(7,'active');setStatus('Contrôle…');
     const miss=APP.plans.map((q,i)=>i+1).filter(n=>!APP.plans[n-1].url);
     for(const n of miss){
-      if(APP.cancel)break;
+      if(APP.cancel||APP.quotaBlocked)break;
       try{msgSlot($('slot-'+n),'Essai…');await renderPlan(n)}catch(e){log('QA',`Plan ${n} : ${e.message}`);}
       await sleep(2000);
     }
