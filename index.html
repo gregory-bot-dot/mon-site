@@ -347,10 +347,6 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
     <h2 style="margin-bottom:8px">🔑 Clés API</h2>
     <label style="font-weight:600;font-size:14px;">Agnes (Images)</label>
     <textarea id="apiKeyInput" style="height:80px;font-family:var(--mono);font-size:12px;margin-bottom:12px;resize:none;width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;"></textarea>
-    <label style="font-weight:600;font-size:14px;">Magic Hour (Vidéos)</label>
-    <input type="text" id="mhKeyInput" placeholder="mh_..." style="height:40px;font-family:var(--mono);font-size:12px;margin-bottom:16px;width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;">
-    <label style="font-weight:600;font-size:14px;">Puppetry (Lip-sync Avatar)</label>
-    <input type="text" id="puppetryKeyInput" placeholder="pk_live_..." style="height:40px;font-family:var(--mono);font-size:12px;margin-bottom:16px;width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;">
     <div style="display:flex;gap:8px"><button class="btn" onclick="closeApiModal()">Annuler</button><button class="btn primary" onclick="saveApiKeys()">Sauvegarder</button></div>
   </div>
 </div>
@@ -375,16 +371,8 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
     <div class="anim-opt" onclick="animateWithWeb('kling')">
       <div class="ico">🌐</div>
       <div class="txt">
-        <div class="t">Kling AI / PixVerse <span class="badge-free">GRATUIT</span></div>
+        <div class="t">Kling AI / PixVerse <span>Service externe</span></div>
         <div class="d">Télécharge l'image, copie le prompt et ouvre le site web.</div>
-      </div>
-    </div>
-
-    <div class="anim-opt" onclick="animateWithMagicHour()">
-      <div class="ico">✨</div>
-      <div class="txt">
-        <div class="t">Magic Hour (IA) <span class="badge-paid">PAYANT</span></div>
-        <div class="d">Génère une vraie vidéo IA (nécessite des crédits).</div>
       </div>
     </div>
 
@@ -611,16 +599,12 @@ function refreshKeyUI(){
 
 function loadKeys(){
   try{ APP.keys=JSON.parse(localStorage.getItem('storylab_keys')||'[]'); }catch(e){ APP.keys=[] }
-  APP.mhKey = localStorage.getItem('storylab_mh_key')||'';
-  APP.puppetryKey = localStorage.getItem('storylab_puppetry_key')||'';
 }
-function openApiModal(){$('apiModal').classList.add('open');$('apiKeyInput').value=APP.keys.join('\n');$('mhKeyInput').value=APP.mhKey;$('puppetryKeyInput').value=APP.puppetryKey||'';}
+function openApiModal(){$('apiModal').classList.add('open');$('apiKeyInput').value=APP.keys.join('\n');}
 function closeApiModal(){$('apiModal').classList.remove('open')}
 function saveApiKeys(){
   const keys=$('apiKeyInput').value.split('\n').map(k=>k.trim()).filter(k=>k.startsWith('sk-'));
   APP.keys=keys; localStorage.setItem('storylab_keys',JSON.stringify(keys));
-  APP.mhKey=$('mhKeyInput').value.trim(); localStorage.setItem('storylab_mh_key',APP.mhKey);
-  APP.puppetryKey=$('puppetryKeyInput').value.trim(); localStorage.setItem('storylab_puppetry_key',APP.puppetryKey);
   refreshKeyUI();closeApiModal();
 }
 
@@ -1224,6 +1208,7 @@ async function uploadToMagicHour(blob) {
 }
 
 async function animateWithMagicHour() {
+  return; // Disabled: free-only policy.
   closeAnimModal();
   const n = CURRENT_ANIM_PLAN;
   const p = APP.plans[n-1];
@@ -1307,7 +1292,7 @@ function importExternalVideo(input) {
 
 async function animateAll() {
   if(APP.busy) return;
-  alert("Pour animer tous les plans, cliquez sur l'icône 🎬 de chaque image pour choisir la méthode (Gratuit ou Payant).");
+  alert("Pour animer tous les plans, cliquez sur l'icône 🎬 de chaque image pour choisir la méthode (animation locale ou service externe).");
 }
 
 /* AVATAR & FUSION */
@@ -1331,8 +1316,7 @@ async function generateAvatar(){
       const slot=$('av-slot-'+(i+1));slot.innerHTML='';
       const act=document.createElement('div');act.className='slot-actions';
       const b=document.createElement('button');b.className='action-btn';b.textContent='⬇️';b.onclick=()=>downloadImage(u,`avatar_${i+1}.jpg`,blobs[i]);
-      const speakBtn=document.createElement('button');speakBtn.className='action-btn';speakBtn.textContent='💬';speakBtn.title='Faire parler cet avatar';speakBtn.onclick=()=>openSpeakModal(u, i+1);
-      act.append(b, speakBtn);
+      act.append(b);
       const im=document.createElement('img');im.src=u;im.alt='Avatar '+(i+1);slot.append(act,im);
     });
     await saveToHistory({type:'AVATAR',title:photo?'Avatar (photo)':txt.substring(0,30),style:'Avatar',images:blobs.map((b,i)=>b||urls[i])});
@@ -1357,6 +1341,7 @@ function closeSpeakModal() {
 }
 
 async function generateAvatarSpeech() {
+  return; // Disabled: free-only policy.
   const text = $('speakText').value.trim();
   if (!text) { alert('Écris un texte à dire.'); return; }
   if (!APP.puppetryKey) { alert('Ajoute ta clé Puppetry dans "Clés API".'); return; }
