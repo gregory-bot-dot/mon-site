@@ -3,9 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>STORYLAB & AVATAR LAB // v14.2</title>
+<title>STORYLAB & AVATAR LAB // v14.2.2</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="module" src="./firebase-auth.js"></script>
 <style>
 :root{--bg:#f3f4f6;--card:#fff;--text:#111827;--muted:#4b5563;--primary:#0284c7;--pl:#e0f2fe;--ok:#059669;--err:#dc2626;--warn:#d97706;--border:#e5e7eb;--dark:#111827;--r:16px;--font:'Inter',sans-serif;--mono:'JetBrains Mono',monospace}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -120,15 +121,52 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
 .ai-bridge{display:flex;gap:8px;margin-top:12px}
 .ai-bridge .btn{flex:1;padding:10px;font-size:12px;min-height:40px}
 </style>
+<style>
+#storylabGate {
+  position: fixed;
+  inset: 0;
+  z-index: 999999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #10131c;
+  color: white;
+  text-align: center;
+  padding: 24px;
+}
+#storylabGate[hidden] {
+  display: none !important;
+}
+#storylabGate button {
+  padding: 14px 22px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+</style>
 </head>
 <body>
+  <div id="storylabGate">
+  <div>
+    <h2>Storylab sécurisé</h2>
+    <p>Connecte-toi avec ton compte Google pour accéder à Storylab.</p>
+    <button onclick="window.storylabToggleAuth()">
+      Connexion avec Google
+    </button>
+  </div>
+</div>
 <div class="header">
-  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.2</span></div>
+  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.2.2</span></div>
   <div class="badges">
     <a class="back" href="https://gregory-bot-dot.github.io/mon-ia/" style="text-decoration:none">🧠 AI HUB</a>
     <button class="back hidden" id="backBtn" onclick="goHome()">← Menu</button>
     <div class="badge" id="statusBadge"><div class="dot"></div><span>Inactif</span></div>
     <div class="badge" id="apiBadge" onclick="openApiModal()"><div class="dot"></div><span>Clés API</span></div>
+    <button class="badge" id="googleAuthBtn" onclick="storylabToggleAuth()">
+  <div class="dot"></div><span>Connexion Google</span>
+</button>
   </div>
 </div>
 
@@ -392,7 +430,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
     <div class="anim-opt" onclick="animateWithWeb('kling')">
       <div class="ico">🌐</div>
       <div class="txt">
-        <div class="t">Kling AI / PixVerse <span>Service externe</span></div>
+        <div class="t">Kling AI / PixVerse <span class="badge-paid">EXTERNE</span></div>
         <div class="d">Télécharge l'image, copie le prompt et ouvre le site web.</div>
       </div>
     </div>
@@ -474,10 +512,95 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 document.addEventListener('DOMContentLoaded',()=>{
-  loadKeys();renderPills();renderStyles();refreshKeyUI();libRender();castInit();crInit();checkResume();
-  document.querySelectorAll('input[type=file][data-target]').forEach(i=>i.addEventListener('change',()=>handlePhotoUpload(i,i.dataset.target)));
+  renderPills();
+  renderStyles();
+
+  document.querySelectorAll('input[type=file][data-target]').forEach(i=>
+    i.addEventListener('change',()=>handlePhotoUpload(i,i.dataset.target))
+  );
+});
+function storylabUpdateAuthButton(authenticated, email = null) {
+  const button = document.getElementById('googleAuthBtn');
+  if (!button) return;
+
+  const dot = button.querySelector('.dot');
+  const label = button.querySelector('span');
+
+  if (authenticated) {
+    label.textContent = email || 'Compte connecté';
+    dot.className = 'dot green';
+    button.title = 'Appuyer pour se déconnecter';
+  } else {
+    label.textContent = 'Connexion Google';
+    dot.className = 'dot';
+    button.title = 'Se connecter avec Google';
+  }
+}
+
+async function storylabToggleAuth() {
+  try {
+    if (!window.storylabAuth) {
+      throw new Error('Firebase est en cours de chargement. Réessaie dans quelques secondes.');
+    }
+
+    if (window.storylabAuth.getCurrentUser()) {
+      await window.storylabAuth.signOut();
+    } else {
+      await window.storylabAuth.signIn();
+    }
+  } catch (error) {
+    alert(error.message || 'Erreur de connexion Google.');
+  }
+}
+
+window.addEventListener('storylab-auth-state', event => {
+  const { authenticated, email } = event.detail;
+  const gate = document.getElementById('storylabGate');
+
+  storylabUpdateAuthButton(authenticated, email);
+
+  if (!authenticated) {
+    wiClear();
+    if (gate) gate.hidden = false;
+    window.storylabInitialized = false;
+    return;
+  }
+
+  if(wiReaderOwner&&wiReaderOwner!==wiOwner())wiClear();
+  if(!$('tab-whatif').classList.contains('hidden'))wiOpen();
+
+  // Déverrouiller immédiatement après confirmation Firebase
+  if (gate) gate.hidden = true;
+
+  // Initialiser le site une seule fois
+  if (!window.storylabInitialized) {
+    window.storylabInitialized = true;
+
+    [
+      loadKeys,
+      refreshKeyUI,
+      libRender,
+      castInit,
+      crInit,
+      checkResume
+    ].forEach(fn => {
+      try {
+        fn();
+      } catch (error) {
+        console.error('Initialisation Storylab :', error);
+      }
+    });
+  }
+
+  window.storylabAuth.checkApiAuth()
+    .then(() => console.log('Storylab API : authentification validée'))
+    .catch(error => console.error('Vérification API :', error.message));
 });
 
+
+window.addEventListener('storylab-auth-error', event => {
+  console.error('Erreur Firebase :', event.detail);
+});
 function switchTab(id){
   $('home').classList.add('hidden');$('backBtn').classList.remove('hidden');
   ['studio','avatar','history','lib','whatif'].forEach(t=>{
@@ -621,39 +744,116 @@ function refreshKeyUI(){
 
 function loadKeys(){
   try{ APP.keys=JSON.parse(localStorage.getItem('storylab_keys')||'[]'); }catch(e){ APP.keys=[] }
+  APP.mhKey='';APP.puppetryKey='';
 }
 function openApiModal(){$('apiModal').classList.add('open');$('apiKeyInput').value=APP.keys.join('\n');}
 function closeApiModal(){$('apiModal').classList.remove('open')}
-function saveApiKeys(){
-  const keys=$('apiKeyInput').value.split('\n').map(k=>k.trim()).filter(k=>k.startsWith('sk-'));
-  APP.keys=keys; localStorage.setItem('storylab_keys',JSON.stringify(keys));
-  refreshKeyUI();closeApiModal();
+
+async function saveApiKeys() {
+  const keys = $('apiKeyInput').value
+    .split('\n')
+    .map(k => k.trim())
+    .filter(k => k.startsWith('sk-'));
+
+  if (!keys.length) {
+    alert('Ajoute au moins une clé API Agnes valide.');
+    return;
+  }
+
+  try {
+    const user = window.storylabAuth?.getCurrentUser();
+
+    if (!user) {
+      throw new Error('Connexion Google requise.');
+    }
+
+    const token = await user.getIdToken(true);
+
+    const response = await fetch(
+      'https://storylab-api.pasquet-gregory.workers.dev/providers',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          provider: 'agnes',
+          apiKey: keys
+        })
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || result.status !== 'success') {
+      throw new Error(result.message || 'Enregistrement Agnes impossible.');
+    }
+
+    APP.keys = keys;
+    localStorage.setItem('storylab_keys', JSON.stringify(keys));
+
+    refreshKeyUI();
+    closeApiModal();
+
+    alert(`Clés Agnes enregistrées sur le serveur (${result.keyCount}).`);
+
+  } catch (error) {
+    alert(error.message || 'Erreur lors de l’enregistrement.');
+  }
 }
 
-async function agnesCall(path,payload,tries=3){
-  if(!APP.keys.length)throw new Error('Clé API Agnes manquante.');
-  if(APP.quotaBlocked)throw new Error('Agnes temporairement indisponible : relancez la production plus tard.');
-  let last;
-  for(let a=0;a<Math.min(tries,3);a++){
-    if(APP.cancel)throw new Error('Annulé');
-    const key=APP.keys[0];
-    const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),60000);
-    try{
-      const res=await fetch(AGNES_BASE+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify(payload),signal:controller.signal});
-      let data={};try{data=await res.json()}catch(e){}
-      if(res.ok)return data;
-      last=new Error((data.error&&data.error.message)||('Erreur API '+res.status));
-      if(res.status===429||/\b1015\b|quota|rate.limit/i.test(last.message)){
-        APP.quotaBlocked=true;last.fatal=true;throw last;
-      }
-      if(res.status<500){last.fatal=true;throw last}
-    }catch(e){last=e;if(e.fatal||e.message==='Annulé')throw e}
-    finally{clearTimeout(timer)}
-    if(a+1<Math.min(tries,3))await sleep(2000*Math.pow(2,a));
+
+
+async function agnesCall(path, payload, tries = 4) {
+  if (APP.cancel) throw new Error('Annulé');
+
+  const user = window.storylabAuth?.getCurrentUser();
+  if (!user) throw new Error('Connexion Google requise.');
+
+  const token = await user.getIdToken(true);
+
+  const response = await fetch(
+    'https://storylab-api.pasquet-gregory.workers.dev/agnes' + path,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify(payload)
+    }
+  );
+
+  const raw = await response.text();
+  const quota = response.status===429 || (!response.ok && /\b1015\b|rate.limit|quota|limite temporaire/i.test(raw));
+  const agnesError=message=>{const err=new Error(message);err.status=response.status;err.quota=quota;if(quota)APP.quotaBlocked=true;return err;};
+  let data = {};
+
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    throw agnesError(`Réponse non JSON (HTTP ${response.status}) : ${raw.slice(0, 250) || 'Réponse vide'}`);
   }
-  throw last;
+
+  if (!response.ok) {
+    const message =
+      data.error?.message ||
+      data.message ||
+      'Erreur API Agnes : ' + response.status;
+    const details = data.details
+      ? ' — Détail : ' + String(data.details).slice(0, 500)
+      : '';
+    const retry = data.retryAfter
+      ? ' — Réessayer après : ' + data.retryAfter + ' s'
+      : '';
+
+    throw agnesError(message + details + retry);
+  }
+
+  return data;
 }
+
 async function generateText(system,user){
   const d=await agnesCall('/chat/completions',{model:TEXT_MODEL,messages:[{role:'system',content:system},{role:'user',content:user}],temperature:.7});
   return d.choices[0].message.content.trim();
@@ -678,9 +878,10 @@ async function generateImage(prompt,ratio='9:16',seed,ref){
   for(let k=0;k<3&&!d;k++){
     try{d=await agnesCall('/images/generations',p)}
     catch(e){
+      if(e.quota)throw e;
       if(p.extra_body.response_format==='b64_json'&&/format|b64|base64/i.test(e.message)){p.extra_body.response_format='url';continue}
       if(p.seed!=null&&/seed/i.test(e.message)){delete p.seed;continue}
-      if(p.image&&e.fatal&&!APP.quotaBlocked){delete p.image;APP.noRef=true;continue}
+      if(p.image&&e.fatal){delete p.image;APP.noRef=true;continue}
       throw e;
     }
   }
@@ -891,18 +1092,27 @@ async function startProduction(preset){
       if(APP.quotaBlocked){log('QUOTA','Agnes indisponible : arrêt des appels restants.');break;}
       if(i<count)await sleep(3500);
     }
-    $('livePercent').textContent='100%';$('liveProgress').style.width='100%';ctrl(6,'done');
+    const progress=()=>{const pct=Math.round(APP.plans.filter(p=>p.url||p.clipUrl).length/count*100);$('livePercent').textContent=pct+'%';$('liveProgress').style.width=pct+'%';};
+    progress();ctrl(6,APP.plans.every(p=>p.url||p.clipUrl)?'done':'error');
     cur=7;ctrl(7,'active');setStatus('Contrôle…');
     const miss=APP.plans.map((q,i)=>i+1).filter(n=>!APP.plans[n-1].url);
     for(const n of miss){
-      if(APP.cancel||APP.quotaBlocked)break;
-      try{msgSlot($('slot-'+n),'Essai…');await renderPlan(n)}catch(e){log('QA',`Plan ${n} : ${e.message}`);}
-      await sleep(2000);
-    }
-    const remaining=APP.plans.filter(p=>!p.url).length;
-    if(APP.cancel){ctrl(7,'error','Production annulée');setStatus('Annulé','red');}
-    else if(remaining){ctrl(7,'error',`${remaining} plan(s) manquant(s)`);ctrl(8,'error','Master incomplet');setStatus(`Incomplet : ${remaining} plan(s)`,'red');log('QA',`${remaining} plan(s) à relancer`);}
-    else{ctrl(7,'done');cur=8;ctrl(8,'done','Master prêt');setStatus('Terminé','green');}
+  if(APP.cancel||APP.quotaBlocked)break;
+  try{
+    msgSlot($('slot-'+n),'Nouvel essai…');
+    await renderPlan(n);
+  }catch(e){
+    const message = e.message || 'Erreur inconnue';
+    msgSlot($('slot-'+n),'Échec : '+message,true);
+    log('IMAGE',`Plan ${n} : ${message}`);
+  }
+  await sleep(2000);
+}
+    progress();
+    const remaining=APP.plans.filter(p=>!p.url&&!p.clipUrl).length;
+    if(APP.cancel){ctrl(7,'error','Production annulée');ctrl(8,'error','Master incomplet');setStatus('Annulé','red');}
+    else if(remaining){ctrl(7,'error',remaining+' plan(s) manquant(s)');ctrl(8,'error','Master incomplet');setStatus('Incomplet : '+remaining+' plan(s)','red');}
+    else{ctrl(6,'done');ctrl(7,'done');cur=8;ctrl(8,'done','Master prêt');setStatus('Terminé','green');}
     showMaster();autosave();
     await saveToHistory({type:'STORYLAB',title:((APP.bible&&APP.bible.title)||idea).substring(0,50),style:APP.stylePrompt?APP.style:APP.style,images:APP.plans.map(q=>q.blob||q.url).filter(Boolean)});
   }catch(e){
@@ -1230,8 +1440,7 @@ async function uploadToMagicHour(blob) {
 }
 
 async function animateWithMagicHour() {
-  return; // Disabled: free-only policy.
-  closeAnimModal();
+  closeAnimModal();setStatus('Service désactivé','red');return;
   const n = CURRENT_ANIM_PLAN;
   const p = APP.plans[n-1];
   if(!p || !p.url) return;
@@ -1314,7 +1523,7 @@ function importExternalVideo(input) {
 
 async function animateAll() {
   if(APP.busy) return;
-  alert("Pour animer tous les plans, cliquez sur l'icône 🎬 de chaque image pour choisir la méthode (animation locale ou service externe).");
+  alert("Pour animer tous les plans, cliquez sur l'icône 🎬 de chaque image pour choisir la méthode (Gratuit ou Payant).");
 }
 
 /* AVATAR & FUSION */
@@ -1363,7 +1572,7 @@ function closeSpeakModal() {
 }
 
 async function generateAvatarSpeech() {
-  return; // Disabled: free-only policy.
+  closeSpeakModal();setStatus('Service désactivé','red');return;
   const text = $('speakText').value.trim();
   if (!text) { alert('Écris un texte à dire.'); return; }
   if (!APP.puppetryKey) { alert('Ajoute ta clé Puppetry dans "Clés API".'); return; }
@@ -1549,9 +1758,9 @@ function wiStatusLabel(p){
   const status=p.angusMissionDetails?.mission?.status||p.angusMission?.mission?.status;
   return status?(['completed','done','success'].includes(status)?'Mission terminée':'Mission : '+status):(p.status||'Projet');
 }
-function wiSnapshot(project){
+function wiSnapshot(project,ownerUid){
   if(!project||typeof project.id!=='string'||typeof project.title!=='string')throw new Error('Dossier invalide.');
-  return {id:crypto.randomUUID(),source:'WHAT-IF-LAB',schemaVersion:1,sourceId:project.id,sourceUpdatedAt:project.updatedAt||project.createdAt||null,importedAt:new Date().toISOString(),project:JSON.parse(JSON.stringify(project))};
+  return {id:crypto.randomUUID(),ownerUid,source:'WHAT-IF-LAB',schemaVersion:1,sourceId:project.id,sourceUpdatedAt:project.updatedAt||project.createdAt||null,importedAt:new Date().toISOString(),project:JSON.parse(JSON.stringify(project))};
 }
 function wiDb(){
   return new Promise((resolve,reject)=>{
@@ -1580,37 +1789,45 @@ function wiEntry(box,title,meta,label,action){
   const detail=document.createElement('p');detail.className='cd';detail.style.margin='4px 0 8px';detail.textContent=meta;
   row.append(name,detail,wiButton(label,action));box.append(row);
 }
-let wiRefreshToken=0,wiImportBusy=false;
+let wiRefreshToken=0,wiImportBusy=false,wiReaderOwner=null;
+function wiOwner(){return window.storylabAuth?.getCurrentUser()?.uid||null;}
+function wiClear(){++wiRefreshToken;wiReaderOwner=null;for(const id of ['wiProjects','wiSaved','wiResults','wiRaw','wiTitle','wiMeta','wiStatus'])$(id).replaceChildren();$('wiReader').classList.add('hidden');}
 async function wiOpen(){
   const token=++wiRefreshToken;
   const box=$('wiProjects'),saved=$('wiSaved'),status=$('wiStatus');
+  const owner=wiOwner();
   box.replaceChildren();saved.replaceChildren();status.textContent='Recherche des dossiers…';
+  if(!owner){status.textContent='Connecte-toi pour accéder aux dossiers.';return;}
+  if(wiReaderOwner&&wiReaderOwner!==owner){$('wiReader').classList.add('hidden');$('wiRaw').replaceChildren();$('wiResults').replaceChildren();}
   try{
     const projects=wiProjectsFrom(localStorage.getItem(WI_STORAGE));
     for(const project of projects)wiEntry(box,project.title,wiStatusLabel(project),'Importer le dossier',()=>wiImport(project.id));
     status.textContent=projects.length?projects.length+' projet(s) disponible(s).':'Aucun projet local trouvé. Ouvre What If Lab dans le même navigateur et sur le même domaine, puis actualise. Les données ne sont pas encore synchronisées entre appareils.';
   }catch(e){status.textContent='Lecture What If Lab impossible : '+e.message;}
   try{
-    const items=await wiStore('readonly',s=>s.getAll());
-    if(token!==wiRefreshToken)return;
+    const items=(await wiStore('readonly',s=>s.getAll())).filter(item=>item.ownerUid===owner);
+    if(token!==wiRefreshToken||wiOwner()!==owner)return;
     for(const item of items.sort((a,b)=>b.importedAt.localeCompare(a.importedAt)))wiEntry(saved,item.project.title,wiStatusLabel(item.project)+' · Importé le '+new Date(item.importedAt).toLocaleString('fr-FR'),'Lire le dossier',()=>wiShow(item));
     if(!items.length)saved.textContent='Aucun dossier importé.';
   }catch(e){if(token===wiRefreshToken)saved.textContent='Lecture des copies impossible : '+e.message;}
 }
 async function wiImport(id){
-  if(wiImportBusy)return;
+  const owner=wiOwner();
+  if(wiImportBusy||!owner)return;
   wiImportBusy=true;
   const status=$('wiStatus');
   try{
     const project=wiProjectsFrom(localStorage.getItem(WI_STORAGE)).find(p=>p.id===id);
     if(!project)throw new Error('Le projet n’est plus disponible. Actualise la liste.');
     const items=await wiStore('readonly',s=>s.getAll());
-    const previous=items.find(item=>item.sourceId===id&&JSON.stringify(item.project)===JSON.stringify(project));
-    const snapshot=previous||wiSnapshot(project);
+    if(wiOwner()!==owner)return;
+    const previous=items.find(item=>item.ownerUid===owner&&item.sourceId===id&&JSON.stringify(item.project)===JSON.stringify(project));
+    const snapshot=previous||wiSnapshot(project,owner);
     if(!previous)await wiStore('readwrite',s=>s.add(snapshot));
-    await wiOpen();wiShow(snapshot);
+    if(wiOwner()!==owner)return;
+    await wiOpen();if(wiOwner()!==owner)return;wiShow(snapshot);
     status.textContent=previous?'Cette version est déjà importée.':'Dossier complet importé et sauvegardé. Aucun appel IA effectué.';
-  }catch(e){status.textContent='Importation impossible : '+e.message;}
+  }catch(e){if(wiOwner()===owner)status.textContent='Importation impossible : '+e.message;}
   finally{wiImportBusy=false;}
 }
 function wiSection(box,title,value){
@@ -1621,6 +1838,8 @@ function wiSection(box,title,value){
   details.append(heading,pre);box.append(details);
 }
 function wiShow(item){
+  const owner=wiOwner();if(!owner||item.ownerUid!==owner)return;
+  wiReaderOwner=owner;
   const p=item.project,m=p.angusMissionDetails?.mission||p.angusMission?.mission||{};
   $('wiTitle').textContent=p.title;
   $('wiMeta').textContent=wiStatusLabel(p)+' · Projet '+p.id+' · Version source : '+(item.sourceUpdatedAt||'non datée');
