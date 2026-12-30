@@ -874,7 +874,7 @@ async function startProduction(preset){
       $('liveLabel').textContent='Plan '+i;
       $('livePercent').textContent=Math.round((i-1)/count*100)+'%';$('liveProgress').style.width=((i-1)/count*100)+'%';
       try{await renderPlan(i);$('liveImage').src=APP.plans[i-1].url;autosave()}
-      catch(e){if(e.message==='Annulé')throw e;msgSlot($('slot-'+i),'Erreur',true);}
+      catch(e){if(e.message==='Annulé')throw e;msgSlot($('slot-'+i),'Erreur',true);log('ERREUR',`Plan ${i} : ${e.message}`);}
       if(i<count)await sleep(3500);
     }
     $('livePercent').textContent='100%';$('liveProgress').style.width='100%';ctrl(6,'done');
@@ -882,10 +882,13 @@ async function startProduction(preset){
     const miss=APP.plans.map((q,i)=>i+1).filter(n=>!APP.plans[n-1].url);
     for(const n of miss){
       if(APP.cancel)break;
-      try{msgSlot($('slot-'+n),'Essai…');await renderPlan(n)}catch(e){}
+      try{msgSlot($('slot-'+n),'Essai…');await renderPlan(n)}catch(e){log('QA',`Plan ${n} : ${e.message}`);}
       await sleep(2000);
     }
-    ctrl(7,'done');cur=8;ctrl(8,'done','Master prêt');setStatus('Terminé','green');
+    const remaining=APP.plans.filter(p=>!p.url).length;
+    if(APP.cancel){ctrl(7,'error','Production annulée');setStatus('Annulé','red');}
+    else if(remaining){ctrl(7,'error',`${remaining} plan(s) manquant(s)`);ctrl(8,'error','Master incomplet');setStatus(`Incomplet : ${remaining} plan(s)`,'red');log('QA',`${remaining} plan(s) à relancer`);}
+    else{ctrl(7,'done');cur=8;ctrl(8,'done','Master prêt');setStatus('Terminé','green');}
     showMaster();autosave();
     await saveToHistory({type:'STORYLAB',title:((APP.bible&&APP.bible.title)||idea).substring(0,50),style:APP.stylePrompt?APP.style:APP.style,images:APP.plans.map(q=>q.blob||q.url).filter(Boolean)});
   }catch(e){
