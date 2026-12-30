@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>STORYLAB & AVATAR LAB // v14.2</title>
+<title>STORYLAB & AVATAR LAB // v14.2.1</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module" src="./firebase-auth.js"></script>
@@ -158,7 +158,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 </div>
 <div class="header">
-  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.2</span></div>
+  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.2.1</span></div>
   <div class="badges">
     <a class="back" href="https://gregory-bot-dot.github.io/mon-ia/" style="text-decoration:none">🧠 AI HUB</a>
     <button class="back hidden" id="backBtn" onclick="goHome()">← Menu</button>
@@ -173,9 +173,30 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
 <div class="container">
   <div class="home" id="home">
     <button class="home-btn" onclick="switchTab('studio')"><div class="home-ic">🎬</div><div class="home-t">Créer un film</div><div class="home-d">De l'idée aux plans</div></button>
+    <button class="home-btn" onclick="switchTab('whatif')"><div class="home-ic">📥</div><div class="home-t">Importer depuis What If Lab</div><div class="home-d">Dossiers complets</div></button>
     <button class="home-btn" onclick="switchTab('avatar')"><div class="home-ic">👤</div><div class="home-t">Avatar & Fusion</div><div class="home-d">Portraits et échanges</div></button>
     <button class="home-btn" onclick="switchTab('history')"><div class="home-ic">📂</div><div class="home-t">Historique</div><div class="home-d">Tes créations</div></button>
     <button class="home-btn" onclick="switchTab('lib')"><div class="home-ic">📚</div><div class="home-t">Bibliothèque</div><div class="home-d">Effets, cadrages, lumières</div></button>
+  </div>
+
+  <div id="tab-whatif" class="hidden">
+    <div class="card">
+      <div class="card-header"><div class="step-title">Importer depuis WHAT IF LAB</div></div>
+      <p class="cd">Sélectionne un projet enregistré sur cet appareil. Le dossier complet est copié dans Storylab, sans modifier l'original ni lancer de génération IA.</p>
+      <div class="row" style="margin:12px 0"><button class="btn sm" onclick="wiOpen()">Actualiser</button><a class="btn sm" href="https://gregory-bot-dot.github.io/WHAT-IF-LAB/" target="_blank" rel="noopener noreferrer">Ouvrir What If Lab</a></div>
+      <p id="wiStatus" class="cd" role="status" aria-live="polite"></p>
+      <div id="wiProjects"></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="step-title">Dossiers importés</div></div>
+      <div id="wiSaved"></div>
+    </div>
+    <div class="card hidden" id="wiReader">
+      <div class="card-header"><div class="step-title" id="wiTitle"></div></div>
+      <p id="wiMeta" class="cd"></p>
+      <div id="wiResults"></div>
+      <details style="margin-top:12px"><summary>Dossier original complet (JSON)</summary><pre id="wiRaw" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;font-size:12px"></pre></details>
+    </div>
   </div>
 
   <!-- ================= STORYLAB ================= -->
@@ -551,10 +572,14 @@ window.addEventListener('storylab-auth-state', event => {
   storylabUpdateAuthButton(authenticated, email);
 
   if (!authenticated) {
+    wiClear();
     if (gate) gate.hidden = false;
     window.storylabInitialized = false;
     return;
   }
+
+  if(wiReaderOwner&&wiReaderOwner!==wiOwner())wiClear();
+  if(!$('tab-whatif').classList.contains('hidden'))wiOpen();
 
   // Déverrouiller immédiatement après confirmation Firebase
   if (gate) gate.hidden = true;
@@ -590,15 +615,16 @@ window.addEventListener('storylab-auth-error', event => {
 });
 function switchTab(id){
   $('home').classList.add('hidden');$('backBtn').classList.remove('hidden');
-  ['studio','avatar','history','lib'].forEach(t=>{
+  ['studio','avatar','history','lib','whatif'].forEach(t=>{
     const el=$('tab-'+t);
     if(el) el.classList.toggle('hidden',t!==id);
   });
   if(id==='history')loadHistoryUI();
+  if(id==='whatif')wiOpen();
   window.scrollTo(0,0);
 }
 function goHome(){
-  ['studio','avatar','history','lib'].forEach(t=>{const el=$('tab-'+t);if(el)el.classList.add('hidden')});
+  ['studio','avatar','history','lib','whatif'].forEach(t=>{const el=$('tab-'+t);if(el)el.classList.add('hidden')});
   $('home').classList.remove('hidden');$('backBtn').classList.add('hidden');window.scrollTo(0,0);
 }
 
@@ -1728,6 +1754,118 @@ async function clearHistory(){
   try{await idbRun('readwrite',s=>s.clear())}catch(e){}
   loadHistoryUI();
 }
+/* WHAT IF LAB : lecture locale, copie indépendante, aucun appel réseau. */
+const WI_STORAGE='what-if-lab-v1';
+const WI_DB='storylab-whatif-dossiers';
+function wiProjectsFrom(raw){
+  if(!raw)return [];
+  const data=JSON.parse(raw);
+  if(!data||!Array.isArray(data.projects))throw new Error('Données What If Lab invalides.');
+  return data.projects.filter(p=>p&&typeof p.id==='string'&&typeof p.title==='string'&&!p.archived);
+}
+function wiResultText(result){
+  return typeof result==='string'?result:typeof result?.content==='string'?result.content:result==null?'':JSON.stringify(result,null,2);
+}
+function wiStatusLabel(p){
+  const status=p.angusMissionDetails?.mission?.status||p.angusMission?.mission?.status;
+  return status?(['completed','done','success'].includes(status)?'Mission terminée':'Mission : '+status):(p.status||'Projet');
+}
+function wiSnapshot(project,ownerUid){
+  if(!project||typeof project.id!=='string'||typeof project.title!=='string')throw new Error('Dossier invalide.');
+  return {id:crypto.randomUUID(),ownerUid,source:'WHAT-IF-LAB',schemaVersion:1,sourceId:project.id,sourceUpdatedAt:project.updatedAt||project.createdAt||null,importedAt:new Date().toISOString(),project:JSON.parse(JSON.stringify(project))};
+}
+function wiDb(){
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open(WI_DB,1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('dossiers',{keyPath:'id'});
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+    req.onblocked=()=>reject(new Error('Stockage temporairement bloqué.'));
+  });
+}
+async function wiStore(mode,operation){
+  const db=await wiDb();
+  try{return await new Promise((resolve,reject)=>{
+    const tx=db.transaction('dossiers',mode),req=operation(tx.objectStore('dossiers'));
+    tx.oncomplete=()=>resolve(req.result);
+    tx.onerror=()=>reject(tx.error);
+    tx.onabort=()=>reject(tx.error||new Error('Sauvegarde interrompue.'));
+  });}finally{db.close();}
+}
+function wiButton(label,action){
+  const button=document.createElement('button');button.type='button';button.className='btn sm';button.textContent=label;button.onclick=action;return button;
+}
+function wiEntry(box,title,meta,label,action){
+  const row=document.createElement('div');row.style.cssText='padding:12px 0;border-bottom:1px solid var(--border)';
+  const name=document.createElement('div');name.className='ct';name.textContent=title;
+  const detail=document.createElement('p');detail.className='cd';detail.style.margin='4px 0 8px';detail.textContent=meta;
+  row.append(name,detail,wiButton(label,action));box.append(row);
+}
+let wiRefreshToken=0,wiImportBusy=false,wiReaderOwner=null;
+function wiOwner(){return window.storylabAuth?.getCurrentUser()?.uid||null;}
+function wiClear(){++wiRefreshToken;wiReaderOwner=null;for(const id of ['wiProjects','wiSaved','wiResults','wiRaw','wiTitle','wiMeta','wiStatus'])$(id).replaceChildren();$('wiReader').classList.add('hidden');}
+async function wiOpen(){
+  const token=++wiRefreshToken;
+  const box=$('wiProjects'),saved=$('wiSaved'),status=$('wiStatus');
+  const owner=wiOwner();
+  box.replaceChildren();saved.replaceChildren();status.textContent='Recherche des dossiers…';
+  if(!owner){status.textContent='Connecte-toi pour accéder aux dossiers.';return;}
+  if(wiReaderOwner&&wiReaderOwner!==owner){$('wiReader').classList.add('hidden');$('wiRaw').replaceChildren();$('wiResults').replaceChildren();}
+  try{
+    const projects=wiProjectsFrom(localStorage.getItem(WI_STORAGE));
+    for(const project of projects)wiEntry(box,project.title,wiStatusLabel(project),'Importer le dossier',()=>wiImport(project.id));
+    status.textContent=projects.length?projects.length+' projet(s) disponible(s).':'Aucun projet local trouvé. Ouvre What If Lab dans le même navigateur et sur le même domaine, puis actualise. Les données ne sont pas encore synchronisées entre appareils.';
+  }catch(e){status.textContent='Lecture What If Lab impossible : '+e.message;}
+  try{
+    const items=(await wiStore('readonly',s=>s.getAll())).filter(item=>item.ownerUid===owner);
+    if(token!==wiRefreshToken||wiOwner()!==owner)return;
+    for(const item of items.sort((a,b)=>b.importedAt.localeCompare(a.importedAt)))wiEntry(saved,item.project.title,wiStatusLabel(item.project)+' · Importé le '+new Date(item.importedAt).toLocaleString('fr-FR'),'Lire le dossier',()=>wiShow(item));
+    if(!items.length)saved.textContent='Aucun dossier importé.';
+  }catch(e){if(token===wiRefreshToken)saved.textContent='Lecture des copies impossible : '+e.message;}
+}
+async function wiImport(id){
+  const owner=wiOwner();
+  if(wiImportBusy||!owner)return;
+  wiImportBusy=true;
+  const status=$('wiStatus');
+  try{
+    const project=wiProjectsFrom(localStorage.getItem(WI_STORAGE)).find(p=>p.id===id);
+    if(!project)throw new Error('Le projet n’est plus disponible. Actualise la liste.');
+    const items=await wiStore('readonly',s=>s.getAll());
+    if(wiOwner()!==owner)return;
+    const previous=items.find(item=>item.ownerUid===owner&&item.sourceId===id&&JSON.stringify(item.project)===JSON.stringify(project));
+    const snapshot=previous||wiSnapshot(project,owner);
+    if(!previous)await wiStore('readwrite',s=>s.add(snapshot));
+    if(wiOwner()!==owner)return;
+    await wiOpen();if(wiOwner()!==owner)return;wiShow(snapshot);
+    status.textContent=previous?'Cette version est déjà importée.':'Dossier complet importé et sauvegardé. Aucun appel IA effectué.';
+  }catch(e){if(wiOwner()===owner)status.textContent='Importation impossible : '+e.message;}
+  finally{wiImportBusy=false;}
+}
+function wiSection(box,title,value){
+  const content=wiResultText(value);if(!content)return;
+  const details=document.createElement('details');details.style.cssText='margin-top:12px;border-bottom:1px solid var(--border);padding-bottom:8px';
+  const heading=document.createElement('summary');heading.textContent=title;
+  const pre=document.createElement('pre');pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.55;margin-top:8px;max-height:450px;overflow:auto';pre.textContent=content;
+  details.append(heading,pre);box.append(details);
+}
+function wiShow(item){
+  const owner=wiOwner();if(!owner||item.ownerUid!==owner)return;
+  wiReaderOwner=owner;
+  const p=item.project,m=p.angusMissionDetails?.mission||p.angusMission?.mission||{};
+  $('wiTitle').textContent=p.title;
+  $('wiMeta').textContent=wiStatusLabel(p)+' · Projet '+p.id+' · Version source : '+(item.sourceUpdatedAt||'non datée');
+  const box=$('wiResults');box.replaceChildren();
+  wiSection(box,'Présentation',[p.hook,p.summary].filter(Boolean).join('\n\n'));
+  wiSection(box,'Recherche documentaire et sources',p.research);
+  wiSection(box,'Scénario et storyboard structurés',p.scenario);
+  wiSection(box,'Résultat de la mission ANGUS',m.result);
+  for(const step of Array.isArray(m.steps)?m.steps:[])wiSection(box,(step.title||'Étape')+' · '+(step.status||''),step.result);
+  $('wiRaw').textContent=JSON.stringify(p,null,2);
+  $('wiReader').classList.remove('hidden');
+  $('wiReader').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
 </script>
 </body>
 </html>
