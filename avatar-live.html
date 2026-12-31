@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Avatar Live — prototype V0.4</title>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Avatar Live — prototype V0.4.1</title>
 <style>*{box-sizing:border-box}body{font:16px system-ui;background:#f3f4f6;color:#111827;margin:20px auto;max-width:480px;padding:0 16px}canvas{width:100%;max-height:67vh;object-fit:contain;background:#dbeafe;border-radius:20px;display:block}button,a.action,label.action{display:inline-block;padding:12px 14px;margin:6px 3px;border:0;border-radius:12px;background:#0369a1;color:white;font:inherit;text-decoration:none;cursor:pointer}button:disabled{opacity:.45}#source{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}#preview{width:100%;max-height:50vh}label.action input{display:none}[hidden]{display:none!important}.note{font-size:13px;color:#475569}.panel{background:white;padding:14px;border-radius:16px;margin:12px 0}</style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/","@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.0.0/lib/three-vrm.module.js"}}</script></head><body>
 <a href="./index.html">← Storylab</a><h1>Avatar Live</h1><p class="note">Prototype local · portrait 9:16. La caméra pilote les expressions sans apparaître dans le rendu. Le moteur et les bibliothèques sont téléchargés au premier usage.</p>
@@ -30,11 +30,11 @@ function triangle(ctx,img,a,b,d,A,B,D){
   ctx.save();ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y);ctx.lineTo(D.x,D.y);ctx.closePath();ctx.clip();
   ctx.transform(xx,xy,yx,yy,A.x-xx*a.x-yx*a.y,A.y-xy*a.x-yy*a.y);ctx.drawImage(img,0,0);ctx.restore();
 }
-function warpPatch(ctx,img,region,dx,dy){
+function warpPatch(ctx,img,region,dx,dy,faceOnly=false){
   const {x,y,rx,ry}=region,N=6,grid=[];
   if(rx<4||ry<4)return;
   for(let j=0;j<=N;j++){const row=[];for(let i=0;i<=N;i++){const u=i/N*2-1,v=j/N*2-1;
-    const a={x:x+u*rx,y:y+v*ry};const weight=(1-u*u)*(1-v*v);
+    const a={x:x+u*rx,y:y+v*ry};const weight=faceOnly?Math.pow(Math.max(0,1-u*u-v*v),2):(1-u*u)*(1-v*v);
     row.push([a,{x:a.x+dx(u,v)*weight,y:a.y+dy(u,v)*weight}]);
   }grid.push(row)}
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){const a=grid[j][i],b=grid[j][i+1],d=grid[j+1][i],e=grid[j+1][i+1];
@@ -42,14 +42,15 @@ function warpPatch(ctx,img,region,dx,dy){
   }
 }
 function drawPortrait(p){
-  const {texture,regions}=portrait;
-  g.fillStyle='#111827';g.fillRect(0,0,c.width,c.height);g.save();
-  // Small 2D movement only: no synthesized face angles or hidden mouth details.
-  g.translate(c.width/2+p.x*24,c.height/2+p.y*24);g.rotate(p.roll*.32);g.scale(1.055,1.055);g.translate(-c.width/2,-c.height/2);
-  g.drawImage(texture,0,0);
-  const m=regions.mouth;if(p.jaw+p.smile+p.round>.025)warpPatch(g,texture,m,(u,v)=>u*m.rx*(p.smile*.12-p.round*.12),(u,v)=>v*m.ry*p.jaw*.30-Math.abs(u)*m.ry*p.smile*.24);
-  for(const [key,blink] of [['eyeLeft',p.blinkL],['eyeRight',p.blinkR]]){const r=regions[key];if(blink>.025)warpPatch(g,texture,r,()=>0,(u,v)=>-v*r.ry*blink*.58)}
-  g.restore();
+  const {texture,regions,faceBuffer}=portrait;
+  // Keep the entire source photo, shoulders and background stationary.
+  const ctx=faceBuffer.getContext('2d');ctx.drawImage(texture,0,0);
+  const m=regions.mouth;if(p.jaw+p.smile+p.round>.025)warpPatch(ctx,texture,m,(u,v)=>u*m.rx*(p.smile*.12-p.round*.12),(u,v)=>v*m.ry*p.jaw*.30-Math.abs(u)*m.ry*p.smile*.24);
+  for(const [key,blink] of [['eyeLeft',p.blinkL],['eyeRight',p.blinkR]]){const r=regions[key];if(blink>.025)warpPatch(ctx,texture,r,()=>0,(u,v)=>-v*r.ry*blink*.58)}
+  g.drawImage(faceBuffer,0,0);
+  // Only a subtle deformation inside the face oval, fading to zero at its edge.
+  const f=regions.face,dx=clamp(p.x*24+p.yaw*f.rx*.10,-f.rx*.07,f.rx*.07),dy=clamp(p.y*24+p.pitch*f.ry*.05,-f.ry*.05,f.ry*.05),roll=clamp(p.roll*.24,-.12,.12);
+  if(Math.abs(dx)+Math.abs(dy)+Math.abs(roll)*f.rx>.5)warpPatch(g,faceBuffer,f,(u,v)=>dx-v*f.ry*roll,(u,v)=>dy+u*f.rx*roll,true);
 }
 async function importPortrait(blob){
   if(session||loading)return;
@@ -68,9 +69,9 @@ async function importPortrait(blob){
     ctx.fillStyle='#111827';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,ox,oy,W,H);
     const pt=i=>({x:ox+pts[i].x*W,y:oy+pts[i].y*H});
     function region(a,b,top,bottom,facX,facY){const A=pt(a),B=pt(b),T=pt(top),D=pt(bottom);const x=(A.x+B.x)/2,y=(T.y+D.y)/2;return {x,y,rx:Math.min(Math.abs(A.x-B.x)*facX,x,c.width-x),ry:Math.min(Math.max(Math.abs(D.y-T.y)*facY,Math.abs(A.x-B.x)*.34),y,c.height-y)}}
-    const regions={mouth:region(61,291,13,14,.87,2.4),eyeLeft:region(362,263,386,374,.78,1.7),eyeRight:region(33,133,159,145,.78,1.7)};
+    const regions={mouth:region(61,291,13,14,.87,2.4),eyeLeft:region(362,263,386,374,.78,1.7),eyeRight:region(33,133,159,145,.78,1.7),face:region(234,454,10,152,.48,.48)};
     if(regions.mouth.rx<8||Math.min(regions.eyeLeft.rx,regions.eyeRight.rx)<5)throw Error('Visage trop petit : utilise un portrait plus rapproché.');
-    if(token!==loadToken)return;disposeAvatar();portrait={texture,regions};avatarStatus.textContent='Portrait prêt · animation 2D expérimentale (pas de reconstruction 3D).';render();
+    if(token!==loadToken)return;disposeAvatar();const faceBuffer=document.createElement('canvas');faceBuffer.width=c.width;faceBuffer.height=c.height;portrait={texture,regions,faceBuffer};avatarStatus.textContent='Portrait prêt · visage animé, décor fixe (2D expérimentale).';render();
   }catch(e){if(token===loadToken)avatarStatus.textContent='Portrait non importé : '+e.message+' · avatar précédent conservé.'}finally{detector?.close();if(url)URL.revokeObjectURL(url);if(token===loadToken){loading=false;controls()}}
 }
 portraitInput.onchange=()=>{const f=portraitInput.files[0];portraitInput.value='';if(f)importPortrait(f)};
