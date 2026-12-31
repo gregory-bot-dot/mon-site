@@ -13,7 +13,32 @@ const HEADERS = {
   "Access-Control-Allow-Origin": "https://gregory-bot-dot.github.io",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Expose-Headers": "Retry-After, X-Storylab-Agnes-Attempts, X-Storylab-Agnes-Statuses, X-Storylab-Agnes-Kind, X-Storylab-Agnes-Ray",
 };
+
+// Diagnostic metadata only: never record keys, account IDs, prompts or image data.
+function agnesFailureKind(status: number, raw: string): string {
+  if (status >= 200 && status < 300) return "upstream_ok";
+  if (/\b1015\b/.test(raw) && (status === 429 || /cloudflare|error code|rate.limit/i.test(raw))) return "cloudflare_1015";
+  let detail = "";
+  try {
+    const data = JSON.parse(raw);
+    detail = [data.code, data.error?.code, data.error?.message, data.message].filter(v => typeof v === "string").join(" ");
+  } catch { /* HTML errors are not proof of an Agnes quota. */ }
+  if (/insufficient[_ ](?:quota|credits?|balance)|(?:quota|credits?)[_ ](?:exceeded|exhausted|depleted)|quota (?:épuisé|dépassé)/i.test(detail)) return "agnes_quota_reported";
+  if (status === 429) return "upstream_rate_limit";
+  return "upstream_error";
+}
+
+function agnesDiagnosticHeaders(operation: string, attempts: number, statuses: number[], kind: string, started: number, ray = ""): Headers {
+  const headers = new Headers(HEADERS);
+  headers.set("X-Storylab-Agnes-Attempts", String(attempts));
+  headers.set("X-Storylab-Agnes-Statuses", statuses.join(","));
+  headers.set("X-Storylab-Agnes-Kind", kind);
+  if (/^[a-f0-9]{8,32}-[A-Z]{3}$/i.test(ray)) headers.set("X-Storylab-Agnes-Ray", ray);
+  console.info("agnes_diagnostic", JSON.stringify({operation, attempts, statuses, kind, elapsedMs: Date.now() - started}));
+  return headers;
+}
 
 async function getOrCreateUserId(
   db: D1Database,
@@ -279,6 +304,11 @@ export default {
       request.method === "POST" &&
       url.pathname.startsWith("/agnes/")
     ) {
+      const started = Date.now();
+      const operation = url.pathname === "/agnes/images/generations" ? "image" : url.pathname === "/agnes/chat/completions" ? "analysis" : "other";
+      let attempts = 0;
+      const statuses: number[] = [];
+      const diagnostics = (kind: string, ray = "") => agnesDiagnosticHeaders(operation, attempts, statuses, kind, started, ray);
       try {
         const claims = await verifyFirebaseIdToken(
           request.headers.get("Authorization")
@@ -297,7 +327,7 @@ export default {
               status: "error",
               message: "Route Agnes non autorisée",
             },
-            { status: 404, headers: HEADERS }
+            { status: 404, headers: diagnostics("proxy_error") }
           );
         }
 
@@ -316,7 +346,7 @@ export default {
               status: "error",
               message: "Clés Agnes introuvables",
             },
-            { status: 404, headers: HEADERS }
+            { status: 404, headers: diagnostics("proxy_error") }
           );
         }
 
@@ -340,6 +370,7 @@ export default {
         const payload = await request.json();
 
         for (const apiKey of keys) {
+          attempts++;
           const upstream = await fetch(
             `https://apihub.agnes-ai.com/v1${path}`,
             {
@@ -353,11 +384,14 @@ export default {
             }
           );
 
+          statuses.push(upstream.status);
           const raw = await upstream.text();
+          const kind = agnesFailureKind(upstream.status, raw);
+          const ray = upstream.headers.get("CF-Ray") || "";
 
           // ARRÊT IMMÉDIAT EN CAS DE LIMITE 429
-          if (upstream.status === 429) {
-            const headers = new Headers(HEADERS);
+          if (upstream.status === 429 || kind === "cloudflare_1015") {
+            const headers = diagnostics(kind, ray);
             const retryAfter = upstream.headers.get("Retry-After");
 
             if (retryAfter) {
@@ -368,7 +402,7 @@ export default {
               JSON.stringify({
                 status: "error",
                 code: "RATE_LIMITED",
-                message: "Limite temporaire Agnes / Cloudflare.",
+                message: kind === "cloudflare_1015" ? "Limitation Cloudflare 1015 chez Agnes." : kind === "agnes_quota_reported" ? "Quota signalé par Agnes." : "Limite de requêtes renvoyée par Agnes (origine exacte inconnue).",
                 retryAfter: retryAfter || "30",
                 details: raw.slice(0, 1000),
               }),
@@ -382,14 +416,14 @@ export default {
           if (upstream.ok) {
             return new Response(raw, {
               status: upstream.status,
-              headers: HEADERS,
+              headers: diagnostics(kind, ray),
             });
           }
 
           if (upstream.status < 500) {
             return new Response(raw, {
               status: upstream.status,
-              headers: HEADERS,
+              headers: diagnostics(kind, ray),
             });
           }
         }
@@ -399,7 +433,7 @@ export default {
             status: "error",
             message: "Les clés Agnes n'ont pas permis de générer l'image.",
           },
-          { status: 503, headers: HEADERS }
+          { status: 503, headers: diagnostics("upstream_error") }
         );
 
       } catch {
@@ -408,7 +442,7 @@ export default {
             status: "error",
             message: "Appel Agnes impossible",
           },
-          { status: 500, headers: HEADERS }
+          { status: 500, headers: diagnostics("proxy_error") }
         );
       }
     }
