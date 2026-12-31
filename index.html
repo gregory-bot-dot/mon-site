@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>STORYLAB & AVATAR LAB // v14.5.4</title>
+<title>STORYLAB & AVATAR LAB // v14.6.0</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module" src="./firebase-auth.js"></script>
@@ -159,7 +159,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 </div>
 <div class="header">
-  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.5.4</span></div>
+  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.6.0</span></div>
   <div class="badges">
     <a class="back" href="https://gregory-bot-dot.github.io/ANGUS/" style="text-decoration:none">🧠 ANGUS</a>
     <button class="back hidden" id="backBtn" onclick="goHome()">← Menu</button>
@@ -330,6 +330,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
       
       <div class="row" id="exportRow">
         <button class="btn sm" onclick="exportZip()">📦 Zip des plans</button>
+        <button class="btn primary sm" id="videoStudioSendBtn" onclick="sendToVideoStudio()">🎬 Envoyer vers Video Studio</button>
         <button class="btn sm" onclick="retryFailed()">↻ Relancer les erreurs</button>
       </div>
       <div class="row">
@@ -1381,6 +1382,68 @@ function restoreProject(){
   renderGrid(APP.plans.length);
   APP.plans.forEach((p,i)=>{if(p.url||p.clipUrl)updatePlanSlot(i+1);else msgSlot($('slot-'+(i+1)),'À relancer',true)});
   showBible();showMaster();$('resumeBtn').classList.add('hidden');
+}
+
+
+// Local transfer to VIDEO-STUDIO: the two GitHub Pages apps share the same origin.
+// Only selected project content is transferred; never keys, sessions or reference photos.
+function videoStudioTransfer(record){
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open('angus-media-handoff-v1',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('transfers');
+    req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>{
+      const db=req.result;
+      try{
+        const tx=db.transaction('transfers','readwrite');
+        tx.oncomplete=()=>{db.close();resolve();};
+        tx.onerror=tx.onabort=()=>{db.close();reject(tx.error||Error('Transfert interrompu.'));};
+        tx.objectStore('transfers').put(record,'latest-storylab');
+      }catch(err){db.close();reject(err);}
+    };
+  });
+}
+function studioAssetUrl(value,kind){
+  if(typeof value!=='string')return '';
+  try{const u=new URL(value);return u.protocol==='https:'||u.protocol==='blob:'||u.protocol==='data:'&&value.startsWith('data:'+kind+'/')?value:'';}catch{return '';}
+}
+async function studioAsset(blob,url,kind){
+  const valid=b=>b instanceof Blob&&b.size>0&&b.type.startsWith(kind+'/');
+  if(valid(blob))return blob;
+  const src=studioAssetUrl(url,kind);if(!src)return null;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+  try{const r=await fetch(src,{credentials:'omit',signal:controller.signal});if(!r.ok)return null;const b=await r.blob();return valid(b)?b:null;}
+  catch{return null;}finally{clearTimeout(timer);}
+}
+let videoStudioSending=false;
+async function sendToVideoStudio(){
+  const msg=$('exportMsg'),btn=$('videoStudioSendBtn');
+  if(APP.busy||videoStudioSending)return;
+  msg.classList.remove('hidden');
+  if(!APP.plans.length){msg.textContent='Aucun plan à transmettre.';return;}
+  if(APP.wiSource&&APP.wiSource.ownerUid!==wiOwner()){msg.textContent='Ce dossier appartient à un autre compte.';return;}
+  if(location.origin!=='https://gregory-bot-dot.github.io'){msg.textContent='Ouvre Storylab depuis GitHub Pages pour le transfert local.';return;}
+  videoStudioSending=true;btn.disabled=true;
+  const user=window.storylabAuth?.getCurrentUser();
+  try{
+    if(!user)throw Error('Connexion Storylab requise.');
+    masterStop();autosave();
+    const id=crypto.randomUUID(),snapshot=APP.plans.map(p=>({...p}));
+    const record={schema:'angus.storylab.video-studio',version:1,id,createdAt:new Date().toISOString(),
+      title:String(APP.bible?.title||APP.idea||'Projet Storylab'),topic:String(APP.idea||''),format:String(APP.format||''),style:String(APP.stylePrompt||APP.style||''),
+      source:APP.wiSource?{app:'WHAT-IF-LAB',projectId:APP.wiSource.sourceId,version:APP.wiSource.sourceUpdatedAt}:null,scenes:[]};
+    for(let i=0;i<snapshot.length;i++){
+      const p=snapshot[i];
+      msg.textContent='Préparation du transfert · plan '+(i+1)+'/'+snapshot.length;
+      const image=await studioAsset(p.blob,p.url,'image'),clip=await studioAsset(p.clipBlob,p.clipUrl,'video'),voice=await studioAsset(p.voice,null,'audio');
+      record.scenes.push({n:i+1,title:String(p.role||'Plan '+(i+1)),visual:String(p.scene||''),duration:Number(planDur(p)),plannedDuration:Number(p.dur)||null,narration:String(p.narr||''),subtitle:String(p.sub||''),dialogue:String(p.dialogue||''),location:String(p.loc||''),camera:String(p.cam||''),movement:String(p.move||''),sound:String(p.sound||''),transition:String(p.transition||''),image,clip,voice,imageUrl:!image&&/^https:\/\//i.test(p.url||'')?p.url:'',clipUrl:!clip&&/^https:\/\//i.test(p.clipUrl||'')?p.clipUrl:''});
+      if(window.storylabAuth?.getCurrentUser()?.uid!==user.uid)throw Error('Compte modifié pendant le transfert.');
+    }
+    await videoStudioTransfer(record);
+    msg.textContent='Dossier prêt : '+record.scenes.length+' plans. Ouverture de Video Studio…';
+    window.location.assign('/VIDEO-STUDIO/#storylab='+encodeURIComponent(id));
+  }catch(e){msg.textContent='Transfert impossible : '+(e.message||'stockage indisponible')+'. Le projet Storylab est conservé.';}
+  finally{videoStudioSending=false;btn.disabled=false;}
 }
 
 async function exportZip(){
