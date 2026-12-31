@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>STORYLAB & AVATAR LAB // v14.4.2</title>
+<title>STORYLAB & AVATAR LAB // v14.5</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module" src="./firebase-auth.js"></script>
-<script type="module" src="./ai-hub-text.js?v=2"></script>
+<script type="module" src="./angus-text.js?v=1"></script>
 <style>
 :root{--bg:#f3f4f6;--card:#fff;--text:#111827;--muted:#4b5563;--primary:#0284c7;--pl:#e0f2fe;--ok:#059669;--err:#dc2626;--warn:#d97706;--border:#e5e7eb;--dark:#111827;--r:16px;--font:'Inter',sans-serif;--mono:'JetBrains Mono',monospace}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -118,7 +118,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
 .bible-plan summary{font-weight:600;font-size:14px;cursor:pointer}
 .bible-f{font-size:12px;margin-top:6px;word-break:break-word}.bible-f b{color:var(--muted)}
 
-/* Pont AI HUB */
+/* Pont ANGUS */
 .ai-bridge{display:flex;gap:8px;margin-top:12px}
 .ai-bridge .btn{flex:1;padding:10px;font-size:12px;min-height:40px}
 </style>
@@ -159,13 +159,13 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 </div>
 <div class="header">
-  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.4.2</span></div>
+  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.5</span></div>
   <div class="badges">
-    <a class="back" href="https://gregory-bot-dot.github.io/mon-ia/" style="text-decoration:none">🧠 AI HUB</a>
+    <a class="back" href="https://gregory-bot-dot.github.io/ANGUS/" style="text-decoration:none">🧠 ANGUS</a>
     <button class="back hidden" id="backBtn" onclick="goHome()">← Menu</button>
     <div class="badge" id="statusBadge"><div class="dot"></div><span>Inactif</span></div>
     <div class="badge" id="apiBadge" onclick="openApiModal()"><div class="dot"></div><span>Clés Agnes</span></div>
-    <a class="badge" id="hubConnectBtn" href="https://gregory-bot-dot.github.io/mon-ia/" target="_blank" rel="noopener noreferrer" onclick="hubToggle(event)" style="text-decoration:none"><div class="dot"></div><span>Connecter AI HUB</span></a>
+    <a class="badge" id="hubConnectBtn" href="https://gregory-bot-dot.github.io/ANGUS/" target="_blank" rel="noopener noreferrer" onclick="hubToggle(event)" style="text-decoration:none"><div class="dot"></div><span>Connecter ANGUS</span></a>
     <button class="badge" id="googleAuthBtn" onclick="storylabToggleAuth()">
   <div class="dot"></div><span>Connexion Google</span>
 </button>
@@ -173,7 +173,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
 </div>
 
 <div class="container">
-  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><p id="hubAuthStatus" class="cd" role="status" aria-live="polite" style="flex:1;margin:0">Vérification de la session AI HUB…</p><button class="btn sm" type="button" id="hubCheckBtn" onclick="hubCheck()">Actualiser la connexion</button></div>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><p id="hubAuthStatus" class="cd" role="status" aria-live="polite" style="flex:1;margin:0">Vérification de la session ANGUS…</p><button class="btn sm" type="button" id="hubCheckBtn" onclick="hubCheck()">Actualiser la connexion</button></div>
   <div id="agnesCooldownNotice" class="alert warn hidden" style="margin:8px 0 12px" aria-live="off"></div>
   <div class="home" id="home">
     <button class="home-btn" onclick="wiOpenFreeStudio()"><div class="home-ic">🎬</div><div class="home-t">Créer un film</div><div class="home-d">De l'idée aux plans</div></button>
@@ -246,10 +246,10 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
       
       <textarea id="ideaInput" placeholder="Ex: Un samouraï perdu dans une ville futuriste sous la pluie..."></textarea>
       
-      <!-- PONT AI HUB -->
+      <!-- PONT ANGUS -->
       <div class="ai-bridge">
-        <button class="btn sm" onclick="sendToAIHub()" title="Copie l'idée et ouvre AI HUB">📤 Envoyer à AI HUB</button>
-        <button class="btn sm" onclick="openImportModal()" title="Coller un prompt généré par AI HUB">📥 Importer depuis AI HUB</button>
+        <button class="btn sm" onclick="sendToAngus()" title="Copie l'idée et ouvre ANGUS">📤 Envoyer à ANGUS</button>
+        <button class="btn sm" onclick="openImportModal()" title="Coller un prompt généré par ANGUS">📥 Importer depuis ANGUS</button>
       </div>
 
       <label class="chk"><input type="checkbox" id="fuseFace" checked> Reprendre exactement le visage de ma photo</label>
@@ -430,11 +430,11 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 </div>
 
-<!-- MODAL AI HUB IMPORT -->
+<!-- MODAL ANGUS IMPORT -->
 <div class="modal-overlay" id="importModal">
   <div class="modal">
-    <h2>📥 Importer depuis AI HUB</h2>
-    <p class="cd" style="margin-bottom:12px">Collez ci-dessous le prompt ou le texte généré par l'AI HUB.</p>
+    <h2>📥 Importer depuis ANGUS</h2>
+    <p class="cd" style="margin-bottom:12px">Collez ci-dessous le prompt ou le texte généré par ANGUS.</p>
     <textarea id="importText" style="min-height:150px;margin-bottom:16px;" placeholder="Collez votre texte ici..."></textarea>
     <div style="display:flex;gap:8px">
       <button class="btn" onclick="closeImportModal()">Annuler</button>
@@ -668,17 +668,17 @@ function renderStyles(){
   });
 }
 
-/* PONT AI HUB */
-async function sendToAIHub() {
+/* PONT ANGUS */
+async function sendToAngus() {
   const idea = $('ideaInput').value.trim();
   if (!idea) {
-    alert("Écris d'abord une idée de base avant de l'envoyer à AI HUB.");
+    alert("Écris d'abord une idée de base avant de l'envoyer à ANGUS.");
     return;
   }
   try {
     await navigator.clipboard.writeText(idea);
-    alert("✅ Idée copiée !\n\nL'AI HUB va s'ouvrir dans un nouvel onglet.\nCollez votre idée (Ctrl+V ou Cmd+V) pour que l'IA la développe.");
-    window.open('https://gregory-bot-dot.github.io/mon-ia/', '_blank');
+    alert("✅ Idée copiée !\n\nANGUS va s'ouvrir dans un nouvel onglet.\nCollez votre idée (Ctrl+V ou Cmd+V) pour que l'IA la développe.");
+    window.open('https://gregory-bot-dot.github.io/ANGUS/', '_blank');
   } catch (e) {
     alert("Erreur de copie. Voici votre idée :\n\n" + idea);
   }
@@ -699,7 +699,7 @@ function applyImport() {
   alert("✅ Texte importé et injecté dans votre idée !");
 }
 
-/* FIN PONT AI HUB */
+/* FIN PONT ANGUS */
 
 async function generateUniverses(){
   const idea=$('ideaInput').value.trim();
@@ -707,7 +707,7 @@ async function generateUniverses(){
   if(!hubRequire('hubUniverseFeedback'))return;
   if(hubUniverseBusy)return;hubUniverseBusy=true;
   const btn=$('genUniBtn'); btn.disabled=true; btn.textContent='⏳ Analyse...';
-  setStatus('Création...');$('hubUniverseFeedback').textContent='AI HUB prépare les univers…';
+  setStatus('Création...');$('hubUniverseFeedback').textContent='ANGUS prépare les univers…';
   try{
     const unis=await hubUniverses(idea,APP.style);
     const box=$('customUniversesBox'); box.classList.remove('hidden');
@@ -870,7 +870,7 @@ async function agnesCall(path, payload, tries = 4) {
 }
 
 async function generateText(system,user){
-  if(!window.storylabTextAI?.state().connected)throw Error('Connecte AI HUB dans le bandeau supérieur.');
+  if(!window.storylabTextAI?.state().connected)throw Error('Connecte ANGUS dans le bandeau supérieur.');
   const result=await window.storylabTextAI.complete(system,user);APP.lastTextProvider=[result.provider,result.model,result.fallback?'secours':''].filter(Boolean).join(' · ');
   return result.text;
 }
@@ -2044,32 +2044,32 @@ async function retryFailed(){
 }
 
 
-/* AI HUB : texte uniquement, routage gratuit configuré dans AI HUB. */
+/* ANGUS : texte uniquement, modèles et quotas gérés par AI HUB. */
 let hubUniverseBusy=false;
-function hubLastProvider(){return APP.lastTextProvider?'IA utilisée : '+APP.lastTextProvider:'';}
+function hubLastProvider(){return APP.lastTextProvider?'IA utilisée via ANGUS : '+APP.lastTextProvider:'';}
 function hubRefresh(){
   const btn=$('hubConnectBtn'),status=$('hubAuthStatus'),st=window.storylabTextAI?.state();
   if(!btn||!status||!st)return;
   btn.querySelector('.dot').className='dot '+(st.connected?'green':st.error?'red':'');
-  btn.querySelector('span').textContent=st.connected?'AI HUB connecté':st.hasHubUser?'Vérifier le compte AI HUB':'Ouvrir AI HUB';
+  btn.querySelector('span').textContent=st.connected?'ANGUS connecté':st.hasAngusUser?'Vérifier le compte ANGUS':'Ouvrir ANGUS';
   $('hubCheckBtn').classList.toggle('hidden',st.connected);
-  status.textContent=!wiOwner()?'':st.connected?'Texte : AI HUB connecté · Images : Agnes.':st.error||(!st.ready?'Vérification de la session AI HUB…':st.hasHubUser?'Le compte Google AI HUB doit être identique à Storylab.':'Ouvre AI HUB, connecte-toi puis reviens ici et actualise la connexion.');
+  status.textContent=!wiOwner()?'':st.connected?'Texte : ANGUS → AI Hub · Images : Agnes.':st.error||(!st.ready?'Vérification de la session ANGUS…':st.hasAngusUser?'Le compte Google ANGUS doit être identique à Storylab.':'Ouvre ANGUS, connecte-toi puis reviens ici et actualise la connexion.');
 }
-window.addEventListener('storylab-aihub-state',hubRefresh);
+window.addEventListener('storylab-angus-state',hubRefresh);
 window.addEventListener('storylab-auth-state',hubRefresh);
 document.addEventListener('DOMContentLoaded',hubRefresh);
 function hubToggle(event){
   if(window.storylabTextAI?.state().connected){event.preventDefault();window.storylabTextAI.refresh();return;}
-  $('hubAuthStatus').textContent='Connecte-toi dans AI HUB, puis reviens dans Storylab. Ton projet reste ouvert.';
+  $('hubAuthStatus').textContent='Connecte-toi dans ANGUS, puis reviens dans Storylab. Ton projet reste ouvert.';
 }
 function hubCheck(){
-  $('hubAuthStatus').textContent='Vérification de la session AI HUB…';
-  if(window.storylabTextAI)window.storylabTextAI.refreshConnection();else $('hubAuthStatus').textContent='AI HUB se charge encore. Réessaie dans quelques instants.';
+  $('hubAuthStatus').textContent='Vérification de la session ANGUS…';
+  if(window.storylabTextAI)window.storylabTextAI.refreshConnection();else $('hubAuthStatus').textContent='ANGUS se charge encore. Réessaie dans quelques instants.';
 }
 function hubRequire(statusId){
   if(window.storylabTextAI?.state().connected)return true;
-  const node=$(statusId);if(node)node.textContent='Connecte AI HUB avec le bouton du bandeau supérieur (même compte Google). Aucun appel Agnes.';
-  setStatus('Connexion AI HUB requise');return false;
+  const node=$(statusId);if(node)node.textContent='Connecte ANGUS avec le bouton du bandeau supérieur (même compte Google). Aucun appel Agnes.';
+  setStatus('Connexion ANGUS requise');return false;
 }
 async function hubUniverses(idea,style){
   const sys='Tu es directeur artistique cinéma. Propose cinq univers visuels distincts, cohérents avec le sujet et le style de départ, sans modifier l’histoire. JSON uniquement : {"universes":[{"name":"titre court","icon":"emoji","desc":"description française courte","prompt":"direction artistique visuelle précise en anglais"}]}. Chaque desc Maximum 35 mots, chaque prompt maximum 70 mots. Ne prétends pas vérifier les faits.';
@@ -2078,14 +2078,14 @@ async function hubUniverses(idea,style){
   const raw=JSON.parse(cleaned);
   const items=Array.isArray(raw?.universes)?raw.universes:[];
   const choices=items.filter(u=>typeof u?.name==='string'&&typeof u?.desc==='string'&&typeof u?.prompt==='string'&&u.name.trim()&&u.prompt.trim()).slice(0,5).map(u=>({genre:'libre',name:u.name.slice(0,120),icon:typeof u.icon==='string'?u.icon.slice(0,12):'🎨',desc:u.desc.slice(0,400),prompt:u.prompt.slice(0,1000)}));
-  if(!choices.length)throw Error('AI HUB n’a pas proposé d’univers exploitable. Ton style est conservé.');
+  if(!choices.length)throw Error('ANGUS n’a pas proposé d’univers exploitable. Ton style est conservé.');
   return choices;
 }
 async function wiSuggestUniverses(){
   const status=$('wiUniverseFeedback'),box=$('wiUniverseList'),btn=$('wiSuggestBtn');
   if(!wiDraft||!wiSelected){status.textContent='Ouvre d’abord un storyboard.';return;}
   if(hubUniverseBusy||!hubRequire('wiUniverseFeedback'))return;
-  const item=wiSelected.id,owner=wiOwner();hubUniverseBusy=true;btn.disabled=true;status.textContent='AI HUB prépare les univers…';
+  const item=wiSelected.id,owner=wiOwner();hubUniverseBusy=true;btn.disabled=true;status.textContent='ANGUS prépare les univers…';
   try{
     const options=await hubUniverses(wiDraft.title+' — '+wiDraft.idea,$('wiStyle').selectedOptions[0]?.textContent||'');
     if(wiSelected?.id!==item||wiOwner()!==owner)return;
