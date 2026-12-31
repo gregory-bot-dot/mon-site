@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>STORYLAB & AVATAR LAB // v14.6.0</title>
+<title>STORYLAB & AVATAR LAB // v14.6.1</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module" src="./firebase-auth.js"></script>
@@ -159,7 +159,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 </div>
 <div class="header">
-  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.6.0</span></div>
+  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.6.1</span></div>
   <div class="badges">
     <a class="back" href="https://gregory-bot-dot.github.io/ANGUS/" style="text-decoration:none">🧠 ANGUS</a>
     <button class="back hidden" id="backBtn" onclick="goHome()">← Menu</button>
@@ -226,6 +226,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   <div id="tab-studio" class="hidden">
     <div id="wiProductionBanner" class="card hidden"><div class="step-title" id="wiProductionTitle"></div><p class="cd">Storyboard importé · les recherches et le script d’origine restent dans le dossier What If Lab.</p><button class="btn sm" onclick="switchTab('whatif')">Retour aux dossiers</button></div>
     <button class="btn sm hidden" id="resumeBtn" onclick="restoreProject()" style="margin-bottom:16px">↺ Reprendre le dernier projet</button>
+    <button class="btn sm hidden" id="historyNewBtn" onclick="historyNewProject()" style="margin-bottom:16px">＋ Nouveau projet</button>
     
     <div class="card">
       <div class="card-header"><div class="step-num">1</div><div><div class="step-title">Format & Paramètres</div><div class="step-sub">Type de vidéo</div></div></div>
@@ -419,8 +420,13 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   <!-- ================= HISTORIQUE ================= -->
   <div id="tab-history" class="hidden">
     <div class="card">
-      <div class="card-header"><div class="step-title">Mes créations</div></div>
-      <button class="btn danger sm" onclick="clearHistory()" style="margin-bottom:16px">🗑️ Effacer</button>
+      <div class="card-header"><div class="step-title">Mes projets enregistrés</div></div>
+      <p class="cd" id="historyProjectStatus" role="status">Recherche des projets…</p>
+      <div id="historyProjects"></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="step-title">Galerie des créations</div></div>
+      <button class="btn danger sm" onclick="clearHistory()" style="margin-bottom:16px">🗑️ Effacer la galerie</button>
       <div id="historyList"></div>
     </div>
   </div>
@@ -590,7 +596,8 @@ window.addEventListener('storylab-auth-state', event => {
   storylabUpdateAuthButton(authenticated, email);
 
   if (!authenticated) {
-    wiClear();
+    wiClear();++historyLoadToken;$('historyProjects').replaceChildren();$('historyList').replaceChildren();
+    if(APP.projectOwner&&!APP.wiSource){if(APP.busy)APP.cancel=true;else if(!REC){APP.projectId=null;APP.projectOwner=null;APP.reopenedProject=false;APP.plans=[];APP.bible=null;APP.cast=[];APP.refPhoto=null;wiResetStudio();}}
     if (gate) gate.hidden = false;
     window.storylabInitialized = false;
     return;
@@ -598,6 +605,7 @@ window.addEventListener('storylab-auth-state', event => {
 
   if(wiReaderOwner&&wiReaderOwner!==wiOwner())wiClear();
   if(!$('tab-whatif').classList.contains('hidden'))wiOpen();
+  if(!$('tab-history').classList.contains('hidden'))loadHistoryUI();
 
   // Déverrouiller immédiatement après confirmation Firebase
   if (gate) gate.hidden = true;
@@ -1125,8 +1133,9 @@ async function startProduction(preset){
   if(!preset&&!hubRequire('readyAlert'))return;
   if(!APP.keys.length){openApiModal();return}
   
+  if(!preset?.wiSource&&APP.plans.length)autosave();
   APP.busy=true;APP.cancel=false;APP.quotaBlocked=false;MASTER.token++;MASTER.playing=false;
-  APP.wiSource=preset?.wiSource||null;wiUpdateStudioMode();
+  APP.wiSource=preset?.wiSource||null;APP.projectId=APP.wiSource?null:crypto.randomUUID();APP.projectOwner=wiOwner();APP.reopenedProject=false;wiUpdateStudioMode();
   const total=preset?.wiSource?preset.total:(parseInt($('totalDur').value)||60);
   const count=preset?preset.plans.length:(parseInt($('planCountSelect').value)||10);
   
@@ -1202,12 +1211,12 @@ async function startProduction(preset){
     else if(remaining){ctrl(7,'error',remaining+' plan(s) manquant(s)');ctrl(8,'error','Master incomplet');setStatus('Incomplet : '+remaining+' plan(s)','red');}
     else{ctrl(6,'done');ctrl(7,'done');cur=8;ctrl(8,'done','Master prêt');setStatus('Terminé','green');}
     showMaster();autosave();
-    await saveToHistory({type:'STORYLAB',title:((APP.bible&&APP.bible.title)||idea).substring(0,50),style:APP.stylePrompt?APP.style:APP.style,images:APP.plans.map(q=>q.blob||q.url).filter(Boolean)});
+    await saveToHistory({type:'STORYLAB',title:((APP.bible&&APP.bible.title)||idea).substring(0,50),style:APP.style,images:APP.plans.map(q=>q.blob||q.url).filter(Boolean),projectRef:APP.wiSource?{kind:'whatif',id:APP.wiSource.id}:{kind:'storylab',id:APP.projectId},ownerUid:APP.projectOwner});
   }catch(e){
     if(e.message==='Annulé'){setStatus('Annulé','red');}
     else{setStatus('Erreur','red');ctrl(cur,'error',e.message);$('readyAlert').className='alert warn';$('readyAlert').textContent=e.message;log('ERREUR',e.message)}
   }finally{
-    APP.busy=false;if(APP.wiSource&&APP.wiSource.ownerUid!==wiOwner()){APP.wiSource=null;APP.plans=[];wiResetStudio();} $('launchBtn').disabled=false;$('launchBtn').textContent=APP.wiSource?'↻ Générer les images manquantes':'🎬 Lancer la production';$('cancelBtn').classList.add('hidden');
+    APP.busy=false;if((APP.wiSource&&APP.wiSource.ownerUid!==wiOwner())||(!APP.wiSource&&APP.projectOwner&&APP.projectOwner!==wiOwner())){APP.wiSource=null;APP.projectId=null;APP.projectOwner=null;APP.reopenedProject=false;APP.plans=[];wiResetStudio();} $('launchBtn').disabled=false;$('launchBtn').textContent=APP.wiSource||APP.reopenedProject?'↻ Générer les images manquantes':'🎬 Lancer la production';$('cancelBtn').classList.add('hidden');
   }
 }
 
@@ -1219,7 +1228,7 @@ async function toggleRec(i,btn){
     const st=await navigator.mediaDevices.getUserMedia({audio:true});
     const mr=new MediaRecorder(st),ch=[];
     mr.ondataavailable=e=>{if(e.data.size)ch.push(e.data)};
-    mr.onstop=()=>{st.getTracks().forEach(t=>t.stop());APP.plans[i].voice=new Blob(ch,{type:mr.mimeType||'audio/mp4'});REC=null;btn.textContent='🎙️ Réenregistrer ✓'};
+    mr.onstop=()=>{st.getTracks().forEach(t=>t.stop());APP.plans[i].voice=new Blob(ch,{type:mr.mimeType||'audio/mp4'});REC=null;btn.textContent='🎙️ Réenregistrer ✓';autosave()};
     mr.start();REC={i,mr};btn.textContent='⏹ Arrêter';
   }catch(e){alert('Micro indisponible.')}
 }
@@ -1358,32 +1367,93 @@ function exportJSON(){
 }
 
 const SAVE_KEY='storylab_project';
+const PROJECT_HISTORY_DB='storylab-projects-v1';
+let projectHistoryQueue=Promise.resolve(),historyLoadToken=0;
+function historyProjectDb(){
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open(PROJECT_HISTORY_DB,1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('projects',{keyPath:'id'});
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('Stockage des projets bloqué.'));
+  });
+}
+async function historyProjectStore(mode,operation){
+  const db=await historyProjectDb();
+  try{return await new Promise((resolve,reject)=>{
+    const tx=db.transaction('projects',mode),req=operation(tx.objectStore('projects'));
+    tx.oncomplete=()=>resolve(req.result);
+    tx.onerror=tx.onabort=()=>reject(tx.error||Error('Sauvegarde interrompue.'));
+  });}finally{db.close();}
+}
+function historyValidState(o){return !!(o&&Array.isArray(o.plans)&&o.plans.length);}
+function historyPlanSnapshot(p){
+  const q={...p};if(typeof q.url==='string'&&q.url.startsWith('blob:'))q.url=null;
+  if(typeof q.clipUrl==='string'&&q.clipUrl.startsWith('blob:'))q.clipUrl=null;return q;
+}
+function historyHydratePlan(p){
+  const q={voice:null,blob:null,clipBlob:null,...p};
+  if(q.blob instanceof Blob&&q.blob.size>0)q.url=URL.createObjectURL(q.blob);
+  else if(q.url?.startsWith('blob:'))q.url=null;
+  if(q.clipBlob instanceof Blob&&q.clipBlob.size>0)q.clipUrl=URL.createObjectURL(q.clipBlob);
+  else if(q.clipUrl?.startsWith('blob:'))q.clipUrl=null;
+  return q;
+}
+function historyLegacy(){
+  try{const o=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');return wiOwner()&&historyValidState(o)&&(!o.ownerUid||o.ownerUid===wiOwner())?o:null;}catch{return null;}
+}
+function historyCurrentState(){
+  return {idea:APP.idea,style:APP.style,stylePrompt:APP.stylePrompt,total:APP.total,character:APP.character,bible:APP.bible,cast:(APP.cast||[]).slice(),format:APP.format,seed:APP.seed,plans:APP.plans.map(historyPlanSnapshot)};
+}
+function historyArchiveCurrent(){
+  const owner=wiOwner();if(!owner||APP.wiSource||!APP.plans.length||(APP.projectOwner&&APP.projectOwner!==owner))return;
+  APP.projectId=APP.projectId||crypto.randomUUID();APP.projectOwner=owner;
+  const id=APP.projectId,record={id,ownerUid:owner,updatedAt:new Date().toISOString(),state:historyCurrentState()};
+  projectHistoryQueue=projectHistoryQueue.catch(()=>{}).then(()=>historyProjectStore('readwrite',s=>s.put(record))).then(()=>{
+    if(APP.projectId===id&&wiOwner()===owner&&$('saveState'))$('saveState').textContent='Projet complet enregistré sur cet appareil.';
+  }).catch(e=>{if(APP.projectId===id&&wiOwner()===owner&&$('saveState'))$('saveState').textContent='Sauvegarde complète impossible : '+e.message;});
+}
 function autosave(){
   if(!APP.plans.length)return;
   if(APP.wiSource){wiSaveProduction();return;}
+  if(!wiOwner()||(APP.projectOwner&&APP.projectOwner!==wiOwner()))return;
+  historyArchiveCurrent();
+  // Retain legacy last-project fallback, without large media blobs.
   try{
-    const o={idea:APP.idea,style:APP.style,stylePrompt:APP.stylePrompt,total:APP.total,character:APP.character,bible:APP.bible,cast:APP.cast,
-      plans:APP.plans.map(p=>({scene:p.scene,role:p.role,dur:p.dur,loc:p.loc,chars:p.chars,outfit:p.outfit,cam:p.cam,move:p.move,cont:p.cont,dialogue:p.dialogue,narr:p.narr,sub:p.sub,fx:p.fx,clipDur:p.clipDur,url:(p.url&&!p.url.startsWith('data:'))?p.url:null,clipUrl:p.clipUrl||null}))};
+    const o={projectId:APP.projectId,ownerUid:APP.projectOwner,idea:APP.idea,style:APP.style,stylePrompt:APP.stylePrompt,total:APP.total,character:APP.character,bible:APP.bible,cast:APP.cast,format:APP.format,seed:APP.seed,
+      plans:APP.plans.map(p=>({scene:p.scene,role:p.role,dur:p.dur,loc:p.loc,chars:p.chars,outfit:p.outfit,cam:p.cam,move:p.move,cont:p.cont,dialogue:p.dialogue,narr:p.narr,sub:p.sub,fx:p.fx,clipDur:p.clipDur,url:(p.url&&!p.url.startsWith('data:')&&!p.url.startsWith('blob:'))?p.url:null,clipUrl:p.clipUrl&&!p.clipUrl.startsWith('blob:')?p.clipUrl:null}))};
     localStorage.setItem(SAVE_KEY,JSON.stringify(o));
-    const s=$('saveState');if(s)s.textContent='État sauvegardé à '+new Date().toLocaleTimeString('fr-FR');
   }catch(e){}
 }
-function checkResume(){try{const o=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(o&&o.plans&&o.plans.length)$('resumeBtn').classList.remove('hidden')}catch(e){}}
-function restoreProject(){
-  if(APP.busy)return;
-  if(APP.wiSource){wiSaveProduction();APP.wiSource=null;wiUpdateStudioMode();}
-  let o=null;try{o=JSON.parse(localStorage.getItem(SAVE_KEY))}catch(e){}
-  if(!o||!o.plans)return;
-  Object.assign(APP,{idea:o.idea,style:o.style||APP.style,stylePrompt:o.stylePrompt||null,total:o.total,character:o.character||'',bible:o.bible||null,cast:o.cast||[],noRef:false,noFuse:false,seed:Math.floor(Math.random()*1000)});
-  APP.refPhoto=APP.cast[0]||null;
-  APP.plans=o.plans.map(p=>Object.assign({voice:null,blob:null,clipBlob:null},p));
-  $('ideaInput').value=o.idea||'';castRender();renderStyles();
-  ['plansCard','logCard','controlRoom'].forEach(id=>$(id).classList.remove('hidden'));
-  renderGrid(APP.plans.length);
-  APP.plans.forEach((p,i)=>{if(p.url||p.clipUrl)updatePlanSlot(i+1);else msgSlot($('slot-'+(i+1)),'À relancer',true)});
-  showBible();showMaster();$('resumeBtn').classList.add('hidden');
+function checkResume(){$('resumeBtn').classList.toggle('hidden',!!APP.wiSource||!!APP.reopenedProject||!historyLegacy());}
+function historyRestoreFree(o,id,owner){
+  if(APP.busy||REC||!historyValidState(o)||owner!==wiOwner())return;
+  if(id&&APP.projectId===id&&!APP.wiSource&&APP.plans.length){APP.reopenedProject=true;wiUpdateStudioMode();switchTab('studio');$('plansCard').scrollIntoView({block:'start'});return;}
+  if(APP.plans.length)autosave();
+  masterStop();
+  Object.assign(APP,{wiSource:null,projectId:id||crypto.randomUUID(),projectOwner:owner,reopenedProject:true,idea:o.idea,style:o.style||DEFAULT_ART_STYLE,stylePrompt:o.stylePrompt||null,total:o.total,character:o.character||'',bible:o.bible||null,cast:o.cast||[],noRef:false,noFuse:false,seed:o.seed??Math.floor(Math.random()*1000),format:o.format||'Court-métrage / Fiction',genre:'Tous'});
+  APP.refPhoto=APP.cast[0]||null;APP.plans=o.plans.map(historyHydratePlan);
+  $('ideaInput').value=o.idea||'';wiSetFormat(APP.format);wiSetSelect('totalDur',o.total||60,(o.total||60)+' s');wiSetSelect('planCountSelect',APP.plans.length,APP.plans.length+' plans');castRender();renderPills();renderStyles();wiUpdateStudioMode();
+  ['plansCard','logCard','controlRoom'].forEach(id=>$(id).classList.remove('hidden'));renderGrid(APP.plans.length);
+  APP.plans.forEach((p,i)=>{if(p.url||p.clipUrl)updatePlanSlot(i+1);else msgSlot($('slot-'+(i+1)),'À générer',true);});
+  showBible();showMaster();setStatus(APP.plans.every(p=>p.url||p.clipUrl)?'Projet terminé':'Projet incomplet',APP.plans.every(p=>p.url||p.clipUrl)?'green':'blue');
+  autosave();switchTab('studio');$('plansCard').scrollIntoView({block:'start'});
 }
-
+async function restoreProject(){
+  if(APP.busy||REC)return;
+  const owner=wiOwner(),o=historyLegacy();if(!owner||!o)return;
+  try{
+    await projectHistoryQueue;
+    if(o.projectId){const record=await historyProjectStore('readonly',s=>s.get(o.projectId));if(record?.ownerUid===owner&&historyValidState(record.state)){historyRestoreFree(record.state,record.id,owner);return;}}
+  }catch(e){}
+  if(wiOwner()===owner)historyRestoreFree(o,o.projectId||null,owner);
+}
+function historyNewProject(){
+  if(APP.busy||REC)return;
+  autosave();masterStop();
+  Object.assign(APP,{wiSource:null,projectId:null,projectOwner:null,reopenedProject:false,plans:[],bible:null,character:'',cast:[],refPhoto:null,style:DEFAULT_ART_STYLE,stylePrompt:null,genre:'Tous',idea:''});
+  $('ideaInput').value='';wiSetFormat('Court-métrage / Fiction');wiSetSelect('totalDur',60,'60 s');wiSetSelect('planCountSelect',10,'10 plans');
+  castRender();renderPills();renderStyles();wiResetStudio();switchTab('studio');
+}
 
 // Local transfer to VIDEO-STUDIO: the two GitHub Pages apps share the same origin.
 // Only selected project content is transferred; never keys, sessions or reference photos.
@@ -1869,22 +1939,76 @@ function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('storylab',
 async function idbRun(mode,fn){const db=await idb();return new Promise((res,rej)=>{const t=db.transaction('h',mode),q=fn(t.objectStore('h'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})}
 async function saveToHistory(item){
   try{
-    item.id=Date.now();item.date=new Date().toLocaleString('fr-FR');
+    item.id=Date.now();item.date=new Date().toLocaleString('fr-FR');item.ownerUid=item.ownerUid||wiOwner();
+    if(item.ownerUid!==wiOwner()||!item.ownerUid)return;
     await idbRun('readwrite',s=>s.put(item));
     const all=await idbRun('readonly',s=>s.getAll());
-    all.sort((a,b)=>b.id-a.id).slice(20).forEach(o=>idbRun('readwrite',s=>s.delete(o.id)));
+    all.filter(o=>o.ownerUid===item.ownerUid).sort((a,b)=>b.id-a.id).slice(20).forEach(o=>idbRun('readwrite',s=>s.delete(o.id)));
   }catch(e){}
 }
+function historyRecordTitle(state, fallback){
+  return String(state.bible?.title||fallback||state.idea||'Projet sans titre').slice(0,120);
+}
+function historyRecordMeta(state,kind,date){
+  const count=state.plans.filter(p=>p.blob?.size||p.clipBlob?.size||(p.url&&!p.url.startsWith('blob:'))||(p.clipUrl&&!p.clipUrl.startsWith('blob:'))).length;
+  return (kind==='whatif'?'What If Lab':'Storylab')+' · '+count+'/'+state.plans.length+' plans disponibles · '+(count===state.plans.length?'Terminé':'À compléter')+(date?' · '+new Date(date).toLocaleDateString('fr-FR'):'');
+}
+async function historyOpenRef(kind,id){
+  const owner=wiOwner(),status=$('historyProjectStatus');
+  if(!owner)return;
+  if(APP.busy||REC){status.textContent='Terminez la production ou l’enregistrement en cours avant de changer de projet.';return;}
+  try{
+    await Promise.all([projectHistoryQueue,wiSaveQueue]);
+    if(owner!==wiOwner()||APP.busy||REC)return;
+    if(kind==='whatif'){
+      const record=await wiStore('readonly',s=>s.get('production:'+id),'visuals');
+      if(owner!==wiOwner()||APP.busy||REC)return;
+      if(record?.ownerUid!==owner||record.source?.id!==id||record.source?.ownerUid!==owner||!historyValidState(record.state))throw Error('Projet indisponible sur cet appareil.');
+      wiRestoreProduction(record,{id});$('plansCard').scrollIntoView({block:'start'});
+    }else if(kind==='storylab'){
+      const record=await historyProjectStore('readonly',s=>s.get(id));
+      if(owner!==wiOwner()||APP.busy||REC)return;
+      if(record?.ownerUid!==owner||!historyValidState(record.state))throw Error('Projet indisponible sur cet appareil.');
+      historyRestoreFree(record.state,id,owner);
+    }
+  }catch(e){if(wiOwner()===owner)status.textContent=e.message;}
+}
+async function loadHistoryProjects(owner,token){
+  const box=$('historyProjects'),status=$('historyProjectStatus');
+  box.replaceChildren();status.textContent='Recherche des projets…';
+  if(!owner){status.textContent='Connectez-vous pour ouvrir vos projets.';return;}
+  await Promise.all([projectHistoryQueue,wiSaveQueue]);
+  const [free,imported]=await Promise.allSettled([historyProjectStore('readonly',s=>s.getAll()),wiStore('readonly',s=>s.getAll(),'visuals')]);
+  if(owner!==wiOwner()||token!==historyLoadToken)return;
+  const items=[];
+  for(const record of free.value||[]){
+    if(record.ownerUid===owner&&historyValidState(record.state))items.push({kind:'storylab',id:record.id,state:record.state,date:record.updatedAt});
+  }
+  for(const record of imported.value||[]){
+    if(record.ownerUid===owner&&record.source?.ownerUid===owner&&record.id==='production:'+record.source.id&&historyValidState(record.state))items.push({kind:'whatif',id:record.source.id,state:record.state,title:record.source.title,date:record.updatedAt||record.source.sourceUpdatedAt});
+  }
+  items.sort((a,b)=>(Date.parse(b.date)||0)-(Date.parse(a.date)||0));
+  for(const item of items)wiEntry(box,historyRecordTitle(item.state,item.title),historyRecordMeta(item.state,item.kind,item.date),'Ouvrir le projet',()=>historyOpenRef(item.kind,item.id));
+  const legacy=historyLegacy(),hasLegacy=legacy&&!items.some(item=>item.kind==='storylab'&&item.id===legacy.projectId);
+  if(hasLegacy)wiEntry(box,historyRecordTitle(legacy),'Dernier projet de l’ancien format · images selon leur disponibilité','Reprendre le projet',restoreProject);
+  const number=items.length+(hasLegacy?1:0);
+  status.textContent=(number?number+' projet(s) réouvrable(s) sur cet appareil.':'Aucun projet complet enregistré sur cet appareil.')+(free.status==='rejected'||imported.status==='rejected'?' Certaines sauvegardes n’ont pas pu être lues.':'');
+}
 async function loadHistoryUI(){
-  const list=$('historyList');let all=[];
-  try{all=(await idbRun('readonly',s=>s.getAll())).sort((a,b)=>b.id-a.id)}catch(e){}
+  const owner=wiOwner(),token=++historyLoadToken;
+  loadHistoryProjects(owner,token).catch(()=>{if(token===historyLoadToken)$('historyProjectStatus').textContent='Impossible de lire les projets.';});
+  const list=$('historyList');list.replaceChildren();if(!owner)return;
+  let all=[];
+  try{all=(await idbRun('readonly',s=>s.getAll())).filter(it=>!it.ownerUid||it.ownerUid===owner).sort((a,b)=>b.id-a.id)}catch(e){}
+  if(token!==historyLoadToken||owner!==wiOwner())return;
   if(!all.length){list.innerHTML='<div class="slot-msg">Aucune création.</div>';return}
-  list.innerHTML='';
   all.forEach(it=>{
     const card=document.createElement('div');card.className='hist-card';
     card.innerHTML=`<div class="hist-title">${esc(it.title)}</div><div class="hist-meta">${esc(it.type)} · ${esc(it.style)} · ${esc(it.date)}</div>`;
+    if(it.projectRef?.id&&it.ownerUid===owner)card.appendChild(wiButton('Ouvrir le projet',()=>historyOpenRef(it.projectRef.kind,it.projectRef.id)));
+    else{const note=document.createElement('div');note.className='cd';note.textContent='Ancienne galerie : images uniquement. Les projets complets sont listés ci-dessus.';card.appendChild(note);}
     const th=document.createElement('div');th.className='thumbs';
-    it.images.forEach(src=>{
+    (it.images||[]).forEach(src=>{
       const u=typeof src==='string'?src:URL.createObjectURL(src);
       const im=document.createElement('img');im.src=u;im.alt='';im.onclick=()=>window.open(u,'_blank');th.appendChild(im);
     });
@@ -1892,8 +2016,8 @@ async function loadHistoryUI(){
   });
 }
 async function clearHistory(){
-  if(!confirm("Effacer l'historique ?"))return;
-  try{await idbRun('readwrite',s=>s.clear())}catch(e){}
+  const owner=wiOwner();if(!owner||!confirm("Effacer la galerie ? Les projets réouvrables restent enregistrés."))return;
+  try{const items=await idbRun('readonly',s=>s.getAll());if(owner!==wiOwner())return;for(const item of items.filter(it=>!it.ownerUid||it.ownerUid===owner))await idbRun('readwrite',s=>s.delete(item.id));}catch(e){}
   loadHistoryUI();
 }
 /* WHAT IF LAB : lecture locale, copie indépendante, aucun appel réseau. */
@@ -2095,10 +2219,12 @@ function wiUpdateStudioMode(){
   const connected=!!APP.wiSource;
   $('wiProductionBanner').classList.toggle('hidden',!connected);
   $('wiProductionTitle').textContent=connected?APP.wiSource.title:'';
-  $('launchBtn').textContent=connected?'↻ Générer les images manquantes':'🎬 Lancer la production';
-  $('totalDur').disabled=connected;$('planCountSelect').disabled=connected;
-  $('resumeBtn').classList.toggle('hidden',connected);
-  if(!connected)checkResume();
+  const resumed=!connected&&!!APP.reopenedProject;
+  $('launchBtn').textContent=connected||resumed?'↻ Générer les images manquantes':'🎬 Lancer la production';
+  $('historyNewBtn').classList.toggle('hidden',!resumed);
+  $('totalDur').disabled=connected||resumed;$('planCountSelect').disabled=connected||resumed;
+  $('resumeBtn').classList.toggle('hidden',connected||resumed);
+  if(!connected&&!resumed)checkResume();
 }
 function wiResetStudio(){
   MASTER.token++;MASTER.playing=false;
@@ -2109,7 +2235,7 @@ function wiResetStudio(){
 function wiOpenFreeStudio(){
   if(APP.busy){if(!APP.wiSource||APP.wiSource.ownerUid===wiOwner())switchTab('studio');return;}
   if(APP.wiSource){
-    wiSaveProduction();APP.wiSource=null;APP.plans=[];APP.bible=null;APP.cast=[];
+    wiSaveProduction();APP.wiSource=null;APP.projectId=null;APP.projectOwner=null;APP.reopenedProject=false;APP.plans=[];APP.bible=null;APP.cast=[];
     const d=wiFreeDraft;
     if(d){APP.style=d.style;APP.stylePrompt=d.stylePrompt;APP.genre=d.genre;APP.cast=d.cast;$('ideaInput').value=d.idea;wiSetFormat(d.format);wiSetSelect('totalDur',d.duration,d.duration+' s');wiSetSelect('planCountSelect',d.count,d.count+' plans');}
     else{$('ideaInput').value='';APP.style=DEFAULT_ART_STYLE;APP.stylePrompt=null;APP.genre='Tous';wiSetFormat('Court-métrage / Fiction');wiSetSelect('totalDur',60,'60 s');wiSetSelect('planCountSelect',10,'10 plans');}
@@ -2140,25 +2266,25 @@ async function wiLaunchVisual(){
 }
 function wiSaveProduction(){
   const source=APP.wiSource;if(!source||source.ownerUid!==wiOwner()||!APP.plans.length)return;
-  const state={idea:APP.idea,style:APP.style,stylePrompt:APP.stylePrompt,total:APP.total,character:APP.character,bible:APP.bible,format:APP.format,seed:APP.seed,plans:APP.plans.map(p=>({...p}))};
-  const record={id:wiVisualId('production',source),ownerUid:source.ownerUid,source,state};
+  const state={idea:APP.idea,style:APP.style,stylePrompt:APP.stylePrompt,total:APP.total,character:APP.character,bible:APP.bible,format:APP.format,seed:APP.seed,plans:APP.plans.map(historyPlanSnapshot)};
+  const record={id:wiVisualId('production',source),ownerUid:source.ownerUid,source,state,updatedAt:new Date().toISOString()};
   wiSaveQueue=wiSaveQueue.catch(()=>{}).then(()=>wiStore('readwrite',x=>x.put(record),'visuals')).then(()=>{if(APP.wiSource?.id===source.id&&wiOwner()===source.ownerUid)$('saveState').textContent='Réalisation sauvegardée sur cet appareil.';}).catch(e=>{if(APP.wiSource?.id===source.id)$('saveState').textContent='Sauvegarde impossible : '+e.message;});
 }
 function wiRestoreProduction(record,item){
-  if(APP.busy||record.ownerUid!==wiOwner()||item.id!==record.source?.id)return;
-  if(APP.wiSource?.id===item.id){switchTab('studio');return;}
-  wiCaptureFree();const o=record.state;
-  Object.assign(APP,{wiSource:record.source,idea:o.idea,style:o.style,stylePrompt:o.stylePrompt,total:o.total,character:o.character,bible:o.bible,seed:o.seed,cast:[],refPhoto:null,noFuse:false,noRef:false});
-  APP.plans=o.plans.map(p=>({...p,url:p.url?.startsWith('blob:')?(p.blob?URL.createObjectURL(p.blob):null):p.url,clipUrl:p.clipUrl?.startsWith('blob:')?(p.clipBlob?URL.createObjectURL(p.clipBlob):null):p.clipUrl}));
+  if(APP.busy||REC||record.ownerUid!==wiOwner()||item.id!==record.source?.id||!Array.isArray(record.state?.plans)||!record.state.plans.length)return;
+  if(APP.wiSource?.id===item.id&&APP.plans.length){switchTab('studio');return;}
+  wiCaptureFree();masterStop();const o=record.state;
+  Object.assign(APP,{projectId:null,projectOwner:record.ownerUid,reopenedProject:false,wiSource:record.source,idea:o.idea,style:o.style,stylePrompt:o.stylePrompt,total:o.total,character:o.character,bible:o.bible,seed:o.seed,cast:[],refPhoto:null,noFuse:false,noRef:false});
+  APP.plans=o.plans.map(historyHydratePlan);
   $('ideaInput').value=o.idea;wiSetFormat(o.format||'TikTok / Reel');wiSetSelect('totalDur',o.total,o.total+' s');wiSetSelect('planCountSelect',APP.plans.length,APP.plans.length+' plans');castRender();renderStyles();wiUpdateStudioMode();
   ['plansCard','logCard','controlRoom'].forEach(id=>$(id).classList.remove('hidden'));renderGrid(APP.plans.length);
   APP.plans.forEach((p,i)=>{if(p.url||p.clipUrl)updatePlanSlot(i+1);else msgSlot($('slot-'+(i+1)),'À générer',true);});
   showBible();showMaster();switchTab('studio');
 }
-function wiStartOrRetry(){return APP.wiSource?retryFailed():startProduction();}
+function wiStartOrRetry(){return APP.wiSource||APP.reopenedProject?retryFailed():startProduction();}
 async function retryFailed(){
   if(APP.busy||!agnesCanStart('readyAlert'))return;
-  if(APP.wiSource&&APP.wiSource.ownerUid!==wiOwner())return;
+  if(!wiOwner()||(APP.projectOwner&&APP.projectOwner!==wiOwner())||(APP.wiSource&&APP.wiSource.ownerUid!==wiOwner()))return;
   const todo=APP.plans.map((p,i)=>!p.url&&!p.clipUrl?i+1:0).filter(Boolean);
   if(!todo.length){setStatus('Tous les plans sont présents','green');return;}
   if(!APP.keys.length){openApiModal();return;}
