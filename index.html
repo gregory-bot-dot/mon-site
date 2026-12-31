@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>STORYLAB & AVATAR LAB // v14.4.1</title>
+<title>STORYLAB & AVATAR LAB // v14.4.2</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module" src="./firebase-auth.js"></script>
@@ -159,7 +159,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 </div>
 <div class="header">
-  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.4.1</span></div>
+  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.4.2</span></div>
   <div class="badges">
     <a class="back" href="https://gregory-bot-dot.github.io/mon-ia/" style="text-decoration:none">🧠 AI HUB</a>
     <button class="back hidden" id="backBtn" onclick="goHome()">← Menu</button>
@@ -174,6 +174,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
 
 <div class="container">
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><p id="hubAuthStatus" class="cd" role="status" aria-live="polite" style="flex:1;margin:0">Vérification de la session AI HUB…</p><button class="btn sm" type="button" id="hubCheckBtn" onclick="hubCheck()">Actualiser la connexion</button></div>
+  <div id="agnesCooldownNotice" class="alert warn hidden" style="margin:8px 0 12px" aria-live="off"></div>
   <div class="home" id="home">
     <button class="home-btn" onclick="wiOpenFreeStudio()"><div class="home-ic">🎬</div><div class="home-t">Créer un film</div><div class="home-d">De l'idée aux plans</div></button>
     <button class="home-btn" onclick="switchTab('whatif')"><div class="home-ic">📥</div><div class="home-t">Importer depuis What If Lab</div><div class="home-d">Dossiers complets</div></button>
@@ -822,11 +823,14 @@ async function saveApiKeys() {
 
 async function agnesCall(path, payload, tries = 4) {
   if (APP.cancel) throw new Error('Annulé');
+  agnesCheckCooldown();
 
   const user = window.storylabAuth?.getCurrentUser();
   if (!user) throw new Error('Connexion Google requise.');
 
   const token = await user.getIdToken(true);
+  agnesCheckCooldown();
+  if(APP.cancel)throw new Error('Annulé');
 
   const response = await fetch(
     'https://storylab-api.pasquet-gregory.workers.dev/agnes' + path,
@@ -842,14 +846,10 @@ async function agnesCall(path, payload, tries = 4) {
 
   const raw = await response.text();
   const quota = response.status===429 || (!response.ok && /\b1015\b|rate.limit|quota|limite temporaire/i.test(raw));
-  const agnesError=message=>{const err=new Error(message);err.status=response.status;err.quota=quota;if(quota)APP.quotaBlocked=true;return err;};
-  let data = {};
-
-  try {
-    data = raw ? JSON.parse(raw) : {};
-  } catch (e) {
-    throw agnesError(`Réponse non JSON (HTTP ${response.status}) : ${raw.slice(0, 250) || 'Réponse vide'}`);
-  }
+  let data = {},validJSON=true;
+  try {data=raw?JSON.parse(raw):{};}catch(e){validJSON=false;}
+  if(quota){agnesRecordCooldown(data?.retryAfter??data?.retry_after,response.headers.get('Retry-After'));throw agnesCooldownError();}
+  if(!validJSON)throw Error(`Réponse non JSON (HTTP ${response.status}) : ${raw.slice(0,250)||'Réponse vide'}`);
 
   if (!response.ok) {
     const message =
@@ -863,7 +863,7 @@ async function agnesCall(path, payload, tries = 4) {
       ? ' — Réessayer après : ' + data.retryAfter + ' s'
       : '';
 
-    throw agnesError(message + details + retry);
+    throw new Error(message + details + retry);
   }
 
   return data;
@@ -970,7 +970,7 @@ async function renderPlan(n){
 }
 
 async function regeneratePlan(n){
-  if(APP.busy)return;
+  if(APP.busy||!agnesCanStart('readyAlert'))return;
   const p=APP.plans[n-1];
   const s=prompt('Modifier la scène :',p.scene);
   if(s===null)return;
@@ -983,7 +983,7 @@ async function regeneratePlan(n){
 }
 
 async function quickEditPlan(n){
-  if(APP.busy||!hubRequire('readyAlert'))return;
+  if(APP.busy||!agnesCanStart('readyAlert')||!hubRequire('readyAlert'))return;
   const p=APP.plans[n-1];
   const instruction=prompt('Que veux-tu modifier ? (ex: "Mets-lui un chapeau")');
   if(!instruction)return;
@@ -1049,7 +1049,7 @@ function mkPlan(o,defDur,role){
 function renderGrid(count){const g=$('plansGrid');g.innerHTML='';for(let i=1;i<=count;i++){const d=document.createElement('div');d.className='slot plan-slot';d.id='slot-'+i;d.textContent=i;g.appendChild(d)}}
 
 async function startProduction(preset){
-  if(APP.busy)return;
+  if(APP.busy||!agnesCanStart('readyAlert'))return;
   preset=(preset&&preset.plans)?preset:null;
   const idea=preset?preset.idea:$('ideaInput').value.trim();
   const cast=preset?(preset.photo?[preset.photo]:[]):APP.cast.slice();
@@ -1109,7 +1109,7 @@ async function startProduction(preset){
       $('livePercent').textContent=Math.round((i-1)/count*100)+'%';$('liveProgress').style.width=((i-1)/count*100)+'%';
       try{await renderPlan(i);$('liveImage').src=APP.plans[i-1].url;autosave()}
       catch(e){if(e.message==='Annulé')throw e;msgSlot($('slot-'+i),'Erreur',true);log('ERREUR',`Plan ${i} : ${e.message}`);}
-      if(APP.quotaBlocked){log('QUOTA','Agnes indisponible : arrêt des appels restants.');break;}
+      if(APP.quotaBlocked){for(let j=i;j<=count;j++)if(!APP.plans[j-1].url&&!APP.plans[j-1].clipUrl)msgSlot($('slot-'+j),'En pause · attendre Agnes',true);log('QUOTA','Agnes indisponible : arrêt des appels restants.');break;}
       if(i<count)await sleep(3500);
     }
     const progress=()=>{const pct=Math.round(APP.plans.filter(p=>p.url||p.clipUrl).length/count*100);$('livePercent').textContent=pct+'%';$('liveProgress').style.width=pct+'%';};
@@ -1551,6 +1551,7 @@ async function animateAll() {
 
 /* AVATAR & FUSION */
 async function generateAvatar(){
+  if(!agnesCanStart())return;
   const txt=$('avatarPrompt').value.trim(),photo=APP.photos.avatar;
   if(!txt&&!photo){alert('Décris ou importe un portrait.');return}
   if(!APP.keys.length){openApiModal();return}
@@ -1564,7 +1565,7 @@ async function generateAvatar(){
     else full=`${style}. Subject: ${txt}. Highly detailed.`;
     btn.textContent='⏳ Génération…';
     const s=Math.floor(Math.random()*998);
-    const urls=await Promise.all([generateImage(full,ratio,s,photo),generateImage(full,ratio,s+1,photo)]);
+    const first=await generateImage(full,ratio,s,photo);await sleep(3500);const second=await generateImage(full,ratio,s+1,photo);const urls=[first,second];
     const blobs=await Promise.all(urls.map(toBlob));
     urls.forEach((u,i)=>{
       const slot=$('av-slot-'+(i+1));slot.innerHTML='';
@@ -1989,6 +1990,7 @@ function wiOpenFreeStudio(){
 async function wiLaunchVisual(){
   const status=$('wiEditorStatus');
   if(APP.busy){status.textContent='Une production est déjà en cours.';return;}
+  if(!agnesCanStart('wiEditorStatus'))return;
   try{
     const draft=wiReadDraft(),item=wiSelected;
     await wiSaveQueue;
@@ -1997,7 +1999,7 @@ async function wiLaunchVisual(){
     if(existing){status.textContent='Une réalisation existe déjà. Utilise « Reprendre la réalisation enregistrée ». ';return;}
     if(!APP.keys.length){status.textContent='Configure d’abord ta clé Agnes.';openApiModal();return;}
     await wiStore('readwrite',x=>x.put({id:wiVisualId('draft',item),ownerUid:item.ownerUid,draft}),'visuals');
-    if(wiOwner()!==item.ownerUid||wiSelected?.id!==item.id||APP.busy)return;
+    if(wiOwner()!==item.ownerUid||wiSelected?.id!==item.id||APP.busy||!agnesCanStart('wiEditorStatus'))return;
     wiCaptureFree();
     const st=STYLES.find(x=>x.name===draft.style);
     APP.style=st?.name||'Cinéma réaliste';APP.stylePrompt=[st?.prompt||'cinematic realism, natural lighting, realistic detail',draft.direction].filter(Boolean).join('. ');
@@ -2025,15 +2027,16 @@ function wiRestoreProduction(record,item){
 }
 function wiStartOrRetry(){return APP.wiSource?retryFailed():startProduction();}
 async function retryFailed(){
-  if(APP.busy)return;
+  if(APP.busy||!agnesCanStart('readyAlert'))return;
   if(APP.wiSource&&APP.wiSource.ownerUid!==wiOwner())return;
   const todo=APP.plans.map((p,i)=>!p.url&&!p.clipUrl?i+1:0).filter(Boolean);
   if(!todo.length){setStatus('Tous les plans sont présents','green');return;}
   if(!APP.keys.length){openApiModal();return;}
   APP.busy=true;APP.cancel=false;APP.quotaBlocked=false;$('cancelBtn').classList.remove('hidden');$('launchBtn').disabled=true;
   try{
-    for(const n of todo){if(APP.cancel||APP.quotaBlocked)break;
-      try{msgSlot($('slot-'+n),'Génération…');await renderPlan(n);autosave();}catch(e){msgSlot($('slot-'+n),e.message,true);log('ERREUR',e.message);}
+    for(const [index,n] of todo.entries()){if(APP.cancel||APP.quotaBlocked||agnesRemaining()>0)break;
+      try{msgSlot($('slot-'+n),'Génération…');await renderPlan(n);autosave();}catch(e){msgSlot($('slot-'+n),e.quota?'En pause · attendre Agnes':e.message,true);log('ERREUR',e.message);}
+      if(!APP.cancel&&!APP.quotaBlocked&&index<todo.length-1)await sleep(3500);
     }
     const missing=APP.plans.filter(p=>!p.url&&!p.clipUrl).length;
     setStatus(missing?'Incomplet : '+missing+' plan(s)':'Terminé',missing?'red':'green');showMaster();autosave();
@@ -2098,6 +2101,45 @@ async function wiSuggestUniverses(){
   }catch(e){if(wiSelected?.id===item&&wiOwner()===owner)status.textContent=e.message;}
   finally{hubUniverseBusy=false;btn.disabled=false;}
 }
+
+
+/* Respect du délai Agnes : aucune tentative automatique avant l'échéance. */
+const AGNES_PAUSE_KEY='storylab_agnes_retry_at_v1';
+let agnesPauseUntil=0,agnesHadPause=false;
+function agnesStoredUntil(){
+  try{const t=Number(localStorage.getItem(AGNES_PAUSE_KEY));return Number.isFinite(t)&&t>0?t:0;}catch(e){return 0;}
+}
+function agnesRemaining(now=Date.now()){return Math.max(0,Math.ceil((Math.max(agnesPauseUntil,agnesStoredUntil())-now)/1000));}
+function agnesRetrySeconds(value,now=Date.now()){
+  if(value==null||String(value).trim()==='')return 0;
+  const n=Number(value);if(Number.isFinite(n))return n>=0?Math.ceil(n):0;
+  const t=Date.parse(String(value));return Number.isFinite(t)?Math.max(0,Math.ceil((t-now)/1000)):0;
+}
+function agnesFormatWait(seconds){const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;return (h?h+' h ':'')+(m?m+' min ':'')+s+' s';}
+function agnesPauseMessage(){return 'Agnes temporairement limité. Reprise possible dans '+agnesFormatWait(agnesRemaining())+'. Les plans enregistrés restent disponibles.';}
+function agnesRecordCooldown(...values){
+  const now=Date.now(),seconds=Math.max(30,...values.map(v=>agnesRetrySeconds(v,now)));
+  agnesPauseUntil=Math.max(agnesPauseUntil,agnesStoredUntil(),now+seconds*1000);
+  try{localStorage.setItem(AGNES_PAUSE_KEY,String(agnesPauseUntil));}catch(e){}
+  APP.quotaBlocked=true;agnesHadPause=true;agnesRefreshCooldown();
+}
+function agnesCooldownError(){const e=new Error(agnesPauseMessage());e.quota=true;e.status=429;return e;}
+function agnesCheckCooldown(){if(agnesRemaining()>0){APP.quotaBlocked=true;agnesRefreshCooldown();throw agnesCooldownError();}}
+function agnesCanStart(statusId){
+  if(agnesRemaining()<=0)return true;
+  agnesRefreshCooldown();if(statusId&&$(statusId))$(statusId).textContent=agnesPauseMessage();
+  setStatus('Agnes en pause','red');return false;
+}
+function agnesRefreshCooldown(){
+  const el=$('agnesCooldownNotice');if(!el)return;
+  const remaining=agnesRemaining();
+  if(remaining>0){agnesHadPause=true;el.classList.remove('hidden');el.textContent=agnesPauseMessage();return;}
+  if(agnesHadPause){el.classList.remove('hidden');el.textContent='Délai Agnes écoulé. Tu peux reprendre les images manquantes manuellement.';}
+  else el.classList.add('hidden');
+}
+document.addEventListener('DOMContentLoaded',()=>{agnesRefreshCooldown();setInterval(agnesRefreshCooldown,1000);});
+window.addEventListener('storage',e=>{if(e.key===AGNES_PAUSE_KEY)agnesRefreshCooldown();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)agnesRefreshCooldown();});
 
 </script>
 </body>
