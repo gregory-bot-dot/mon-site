@@ -1,71 +1,72 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
-
-// Public Firebase web configuration, identical to AI HUB. No provider keys are stored here.
-const config = {
-  apiKey: "AIzaSyBoQx6QYbwOY6flVMEdPx4fp_7hWb40NDg",
-  authDomain: "ai-hub-security-5c5a2.firebaseapp.com",
-  projectId: "ai-hub-security-5c5a2",
-  storageBucket: "ai-hub-security-5c5a2.firebasestorage.app",
-  messagingSenderId: "1009066593944",
-  appId: "1:1009066593944:web:01df0dd204fe5a2c0acaed"
-};
-const AI_HUB_URL = "https://ai-hub-proxy.pasquet-gregory.workers.dev";
-const emailOf=user=>typeof user?.email==="string"&&user.emailVerified===true?user.email.trim().toLowerCase():"";
-export function matchingAccount(storyUser,hubUser){const email=emailOf(storyUser);return !!email&&email===emailOf(hubUser);}
-
-export async function requestStorylabText({token,system,user,fetchImpl=fetch,timeoutMs=65000}){
-  if(typeof token!=="string"||!token)throw Error("Connexion AI HUB requise.");
-  if(typeof system!=="string"||typeof user!=="string"||!user.trim())throw Error("Demande textuelle invalide.");
-  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeoutMs);
-  try{
-    const response=await fetchImpl(AI_HUB_URL,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({provider:"groq",routing:"auto",mode:"auto",stream:false,systemPrompt:system,messages:[{role:"user",content:user}]}),signal:ctl.signal});
-    const data=await response.json().catch(()=>({}));
-    if(!response.ok){
-      const error=typeof data.error==="string"?data.error:"AI HUB indisponible (HTTP "+response.status+").";
-      const wait=Number(data.retryAfterMs);
-      throw Error(error+(Number.isFinite(wait)&&wait>0?" Reprise conseillée après "+new Date(Date.now()+wait).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+".":""));
-    }
-    const content=data?.choices?.[0]?.message?.content;
-    if(typeof content!=="string"||!content.trim())throw Error("AI HUB n’a pas fourni de texte exploitable.");
-    return {text:content.trim(),provider:response.headers.get("X-AI-HUB-Provider")||"",model:response.headers.get("X-AI-HUB-Model")||"",fallback:response.headers.get("X-AI-HUB-Fallback")==="true"};
-  }catch(e){if(e.name==="AbortError")throw Error("AI HUB met trop de temps à répondre. Aucun nouvel appel automatique.");throw e;}
-  finally{clearTimeout(timer);}
-}
-
-let auth=null,ready=false,initError="",connecting=false;
+/* Same-origin session relay. Never read or copy raw Firebase credentials. */
+const origin=location.origin;
+const channel="storylab-aihub-v2";
+let frame=null,serial=0,refreshInFlight=null,refreshVersion=0;
+const pending=new Map();
+let info={ready:false,connected:false,hasHubUser:false,error:""};
 const ownUser=()=>window.storylabAuth?.getCurrentUser()||null;
-const state=()=>({ready,connecting,connected:ready&&matchingAccount(ownUser(),auth?.currentUser),hasHubUser:!!auth?.currentUser,error:initError});
+const ownEmail=()=>{const u=ownUser();return typeof u?.email==="string"&&u.emailVerified===true?u.email.trim().toLowerCase():"";};
+let checkedEmail="";
+const state=()=>({...info,connected:!!ownEmail()&&checkedEmail===ownEmail()&&info.connected,connecting:false});
 const notify=()=>window.dispatchEvent(new CustomEvent("storylab-aihub-state"));
-async function toggle(){
-  if(!ownUser())throw Error("Connecte-toi d’abord à Storylab.");
-  if(!ready||!auth)throw Error(initError||"Connexion AI HUB en cours d’initialisation.");
-  if(connecting)return;
-  connecting=true;notify();
-  try{
-    if(auth.currentUser){await signOut(auth);return;}
-    const provider=new GoogleAuthProvider();
-    provider.setCustomParameters({login_hint:ownUser().email||""});
-    const result=await signInWithPopup(auth,provider);
-    if(!matchingAccount(ownUser(),result.user)){await signOut(auth);throw Error("Choisis le même compte Google que dans Storylab.");}
-  }finally{connecting=false;notify();}
+function rpc(type,fields={},timeout=8000){
+  if(!frame?.contentWindow)return Promise.reject(Error("Session AI HUB en cours de chargement."));
+  const id=String(++serial);
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{pending.delete(id);reject(Error(type==="state"?"Session AI HUB non détectée. Ouvre AI HUB, puis actualise la connexion.":"AI HUB met trop de temps à répondre."));},timeout);
+    pending.set(id,{resolve,reject,timer,type});
+    frame.contentWindow.postMessage({channel,id,type,...fields},origin);
+  });
+}
+window.addEventListener("message",event=>{
+  if(event.origin!==origin||event.source!==frame?.contentWindow||event.data?.channel!==channel)return;
+  const msg=event.data;
+  if(msg.type==="changed"){refresh();return;}
+  if(msg.type!=="response")return;
+  const p=pending.get(msg.id);if(!p)return;
+  clearTimeout(p.timer);pending.delete(msg.id);
+  if(msg.error)p.reject(Error(msg.error));else p.resolve(msg.result);
+});
+async function refresh(){
+  const email=ownEmail();
+  if(!email){checkedEmail="";info={ready:false,connected:false,hasHubUser:false,error:""};notify();return false;}
+  if(refreshInFlight?.email===email)return refreshInFlight.promise;
+  const version=++refreshVersion;
+  const promise=(async()=>{
+    try{
+      const data=await rpc("state",{email},12000);
+      if(version!==refreshVersion||ownEmail()!==email)return false;
+      checkedEmail=email;info={...data,error:data.error?"Session AI HUB : "+data.error:""};notify();return state().connected;
+    }catch(e){
+      if(version===refreshVersion&&ownEmail()===email){checkedEmail=email;info={ready:false,connected:false,hasHubUser:false,error:e.message};notify();}
+      return false;
+    }finally{if(refreshInFlight?.version===version)refreshInFlight=null;}
+  })();
+  refreshInFlight={email,version,promise};return promise;
 }
 async function complete(system,user){
-  if(!state().connected)throw Error("Connecte AI HUB avec le même compte Google que Storylab. Aucun appel Agnes n’a été effectué.");
-  const current=auth.currentUser,story=ownUser();
-  const token=await current.getIdToken();
-  if(ownUser()?.uid!==story.uid||auth.currentUser?.uid!==current.uid||!state().connected)throw Error("La session a changé. Reconnecte AI HUB.");
-  const result=await requestStorylabText({token,system,user});
-  if(ownUser()?.uid!==story.uid||auth.currentUser?.uid!==current.uid||!state().connected)throw Error("Session modifiée pendant la demande.");
+  const story=ownUser(),email=ownEmail();
+  if(!email||(!state().connected&&!await refresh()))throw Error("Connecte AI HUB avec le même compte Google que Storylab. Aucun appel Agnes.");
+  if(ownUser()?.uid!==story?.uid||ownEmail()!==email)throw Error("Session Storylab modifiée.");
+  const result=await rpc("complete",{email,system,user},70000);
+  if(ownUser()?.uid!==story?.uid||ownEmail()!==email)throw Error("Session Storylab modifiée.");
   return result;
 }
-window.storylabTextAI={state,toggle,complete};
-window.addEventListener("storylab-auth-state",notify);
-try{
-  auth=getAuth(initializeApp(config,"storylab-aihub-text"));
-  await setPersistence(auth,browserLocalPersistence);
-  onAuthStateChanged(auth,notify);
-  await auth.authStateReady();
-  ready=true;
-}catch(e){initError="Connexion AI HUB indisponible : "+(e.code||e.message);}
-finally{notify();}
+function mount(){
+  if(frame)return;
+  frame=document.createElement("iframe");frame.hidden=true;frame.title="Session AI HUB";frame.setAttribute("aria-hidden","true");frame.addEventListener("load",refresh);
+  frame.src="./ai-hub-session.html?v=1";document.body.append(frame);
+}
+function refreshConnection(){
+  // Reload only this invisible document, not Storylab, when a stale session
+  // needs to be read again; never interrupt an active completion.
+  if(!frame||Array.from(pending.values()).some(p=>p.type==="complete"))return refresh();
+  if(state().connected)return refresh();
+  ++refreshVersion;refreshInFlight=null;notify();
+  frame.src="./ai-hub-session.html?v=1";return false;
+}
+window.storylabTextAI={state,refresh,refreshConnection,complete};
+window.addEventListener("storylab-auth-state",()=>{++refreshVersion;refreshInFlight=null;refresh();});
+window.addEventListener("focus",()=>{if(ownEmail())refresh();});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&ownEmail())refresh();});
+mount();refresh();

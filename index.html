@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>STORYLAB & AVATAR LAB // v14.4</title>
+<title>STORYLAB & AVATAR LAB // v14.4.1</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module" src="./firebase-auth.js"></script>
-<script type="module" src="./ai-hub-text.js?v=1"></script>
+<script type="module" src="./ai-hub-text.js?v=2"></script>
 <style>
 :root{--bg:#f3f4f6;--card:#fff;--text:#111827;--muted:#4b5563;--primary:#0284c7;--pl:#e0f2fe;--ok:#059669;--err:#dc2626;--warn:#d97706;--border:#e5e7eb;--dark:#111827;--r:16px;--font:'Inter',sans-serif;--mono:'JetBrains Mono',monospace}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -159,13 +159,13 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 </div>
 <div class="header">
-  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.4</span></div>
+  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.4.1</span></div>
   <div class="badges">
     <a class="back" href="https://gregory-bot-dot.github.io/mon-ia/" style="text-decoration:none">🧠 AI HUB</a>
     <button class="back hidden" id="backBtn" onclick="goHome()">← Menu</button>
     <div class="badge" id="statusBadge"><div class="dot"></div><span>Inactif</span></div>
     <div class="badge" id="apiBadge" onclick="openApiModal()"><div class="dot"></div><span>Clés Agnes</span></div>
-    <button class="badge" id="hubConnectBtn" onclick="hubToggle()"><div class="dot"></div><span>Connecter AI HUB</span></button>
+    <a class="badge" id="hubConnectBtn" href="https://gregory-bot-dot.github.io/mon-ia/" target="_blank" rel="noopener noreferrer" onclick="hubToggle(event)" style="text-decoration:none"><div class="dot"></div><span>Connecter AI HUB</span></a>
     <button class="badge" id="googleAuthBtn" onclick="storylabToggleAuth()">
   <div class="dot"></div><span>Connexion Google</span>
 </button>
@@ -173,7 +173,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
 </div>
 
 <div class="container">
-  <p id="hubAuthStatus" class="cd" role="status" aria-live="polite"></p>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><p id="hubAuthStatus" class="cd" role="status" aria-live="polite" style="flex:1;margin:0">Vérification de la session AI HUB…</p><button class="btn sm" type="button" id="hubCheckBtn" onclick="hubCheck()">Actualiser la connexion</button></div>
   <div class="home" id="home">
     <button class="home-btn" onclick="wiOpenFreeStudio()"><div class="home-ic">🎬</div><div class="home-t">Créer un film</div><div class="home-d">De l'idée aux plans</div></button>
     <button class="home-btn" onclick="switchTab('whatif')"><div class="home-ic">📥</div><div class="home-t">Importer depuis What If Lab</div><div class="home-d">Dossiers complets</div></button>
@@ -2047,17 +2047,21 @@ function hubLastProvider(){return APP.lastTextProvider?'IA utilisée : '+APP.las
 function hubRefresh(){
   const btn=$('hubConnectBtn'),status=$('hubAuthStatus'),st=window.storylabTextAI?.state();
   if(!btn||!status||!st)return;
-  btn.disabled=!st.ready||st.connecting;
   btn.querySelector('.dot').className='dot '+(st.connected?'green':st.error?'red':'');
-  btn.querySelector('span').textContent=st.connecting?'Connexion AI HUB…':st.connected?'Déconnecter AI HUB':st.hasHubUser?'Changer de compte AI HUB':'Connecter AI HUB';
-  status.textContent=st.error||(!wiOwner()?'':st.connected?'Texte : AI HUB connecté · Images : Agnes.':st.hasHubUser?'Le compte AI HUB doit être le même que celui de Storylab.':'Connecte AI HUB pour les idées et univers artistiques. Les images restent sur Agnes.');
+  btn.querySelector('span').textContent=st.connected?'AI HUB connecté':st.hasHubUser?'Vérifier le compte AI HUB':'Ouvrir AI HUB';
+  $('hubCheckBtn').classList.toggle('hidden',st.connected);
+  status.textContent=!wiOwner()?'':st.connected?'Texte : AI HUB connecté · Images : Agnes.':st.error||(!st.ready?'Vérification de la session AI HUB…':st.hasHubUser?'Le compte Google AI HUB doit être identique à Storylab.':'Ouvre AI HUB, connecte-toi puis reviens ici et actualise la connexion.');
 }
 window.addEventListener('storylab-aihub-state',hubRefresh);
 window.addEventListener('storylab-auth-state',hubRefresh);
 document.addEventListener('DOMContentLoaded',hubRefresh);
-async function hubToggle(){
-  try{if(!window.storylabTextAI)throw Error('AI HUB se charge.');await window.storylabTextAI.toggle();}
-  catch(e){$('hubAuthStatus').textContent=e.message;}
+function hubToggle(event){
+  if(window.storylabTextAI?.state().connected){event.preventDefault();window.storylabTextAI.refresh();return;}
+  $('hubAuthStatus').textContent='Connecte-toi dans AI HUB, puis reviens dans Storylab. Ton projet reste ouvert.';
+}
+function hubCheck(){
+  $('hubAuthStatus').textContent='Vérification de la session AI HUB…';
+  if(window.storylabTextAI)window.storylabTextAI.refreshConnection();else $('hubAuthStatus').textContent='AI HUB se charge encore. Réessaie dans quelques instants.';
 }
 function hubRequire(statusId){
   if(window.storylabTextAI?.state().connected)return true;
