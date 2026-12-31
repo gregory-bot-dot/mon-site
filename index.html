@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>STORYLAB & AVATAR LAB // v14.5.3</title>
+<title>STORYLAB & AVATAR LAB // v14.5.4</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module" src="./firebase-auth.js"></script>
@@ -159,7 +159,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 </div>
 <div class="header">
-  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.5.3</span></div>
+  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.5.4</span></div>
   <div class="badges">
     <a class="back" href="https://gregory-bot-dot.github.io/ANGUS/" style="text-decoration:none">🧠 ANGUS</a>
     <button class="back hidden" id="backBtn" onclick="goHome()">← Menu</button>
@@ -429,7 +429,9 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
 <div class="modal-overlay" id="apiModal">
   <div class="modal">
     <h2 style="margin-bottom:8px">🔑 Clés API</h2>
-    <label style="font-weight:600;font-size:14px;">Agnes (Images)</label>
+    <label style="font-weight:600;font-size:14px;" for="agnesTransport">Agnes (Images) · Connexion</label>
+    <select id="agnesTransport" style="width:100%;margin:8px 0" onchange="agnesTransportInfo()"><option value="worker">Via serveur Storylab (sécurisée)</option><option value="direct">Directement vers Agnes (ancienne méthode)</option></select>
+    <p id="agnesTransportInfo" class="cd" style="margin:0 0 10px"></p>
     <textarea id="apiKeyInput" style="height:80px;font-family:var(--mono);font-size:12px;margin-bottom:12px;resize:none;width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;"></textarea>
     <div style="display:flex;gap:8px"><button class="btn" onclick="closeApiModal()">Annuler</button><button class="btn primary" onclick="saveApiKeys()">Sauvegarder</button></div>
   </div>
@@ -507,7 +509,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
 const AGNES_BASE='https://apihub.agnes-ai.com/v1', TEXT_MODEL='agnes-3.0-flash', IMG_MODEL='agnes-image-2.5-flash';
 const MH_BASE='https://api.magichour.ai/v1';
 const DEFAULT_ART_STYLE='Cinéma réaliste';
-const APP={format:'Court-métrage / Fiction',genre:'Tous',style:DEFAULT_ART_STYLE,keys:[],mhKey:'',puppetryKey:'',busy:false,cancel:false,quotaBlocked:false,photos:{idea:null,avatar:null,free:null,scene:null,face:null},plans:[]};
+const APP={format:'Court-métrage / Fiction',genre:'Tous',style:DEFAULT_ART_STYLE,keys:[],agnesTransport:'worker',mhKey:'',puppetryKey:'',busy:false,cancel:false,quotaBlocked:false,photos:{idea:null,avatar:null,free:null,scene:null,face:null},plans:[]};
 let CURRENT_ANIM_PLAN = 0;
 
 const STYLES=[
@@ -761,18 +763,22 @@ function setStatus(text,color='blue'){const b=$('statusBadge');b.querySelector('
 function refreshKeyUI(){
   const ok=APP.keys.length>0;
   $('apiBadge').querySelector('.dot').className='dot '+(ok?'green':'red');
-  $('apiBadge').querySelector('span').textContent=ok?`Clés configurées`:'Clés manquantes';
+  $('apiBadge').querySelector('span').textContent=ok?(APP.agnesTransport==='direct'?'Agnes · Direct':'Agnes · Serveur'):'Clés manquantes';
   const a=$('readyAlert');if(a){a.className='alert'+(ok?'':' warn');a.textContent=ok?'✓ Prêt.':'Ajoutez vos clés API.'}
 }
 
 function loadKeys(){
   try{ APP.keys=JSON.parse(localStorage.getItem('storylab_keys')||'[]'); }catch(e){ APP.keys=[] }
+  try{APP.agnesTransport=localStorage.getItem('storylab_agnes_transport_v1')==='direct'?'direct':'worker';}catch(e){APP.agnesTransport='worker';}
   APP.mhKey='';APP.puppetryKey='';
 }
-function openApiModal(){$('apiModal').classList.add('open');$('apiKeyInput').value=APP.keys.join('\n');}
+function agnesTransportInfo(){const direct=$('agnesTransport').value==='direct';$('agnesTransportInfo').textContent=direct?'Usage personnel : la clé est accessible aux scripts de ce navigateur. Elle est envoyée uniquement à Agnes et n’est jamais publiée dans GitHub. Les délais Agnes restent applicables.':'La génération passe par le serveur Storylab. Le mode direct ne s’active jamais automatiquement.';}
+function openApiModal(){$('apiModal').classList.add('open');$('apiKeyInput').value=APP.keys.join('\n');$('agnesTransport').value=APP.agnesTransport;agnesTransportInfo();}
 function closeApiModal(){$('apiModal').classList.remove('open')}
 
 async function saveApiKeys() {
+  if(APP.busy){alert('Attends la fin de la production avant de modifier la connexion Agnes.');return;}
+  const transport=$('agnesTransport').value==='direct'?'direct':'worker';
   const keys = $('apiKeyInput').value
     .split('\n')
     .map(k => k.trim())
@@ -790,6 +796,12 @@ async function saveApiKeys() {
       throw new Error('Connexion Google requise.');
     }
 
+    if(transport==='direct'){
+      localStorage.setItem('storylab_keys',JSON.stringify(keys));
+      localStorage.setItem('storylab_agnes_transport_v1','direct');
+      APP.keys=keys;APP.agnesTransport='direct';refreshKeyUI();closeApiModal();
+      alert('Connexion directe Agnes enregistrée sur ce navigateur. Le délai en cours reste applicable.');return;
+    }
     const token = await user.getIdToken(true);
 
     const response = await fetch(
@@ -814,7 +826,9 @@ async function saveApiKeys() {
     }
 
     APP.keys = keys;
+    APP.agnesTransport='worker';
     localStorage.setItem('storylab_keys', JSON.stringify(keys));
+    localStorage.setItem('storylab_agnes_transport_v1','worker');
 
     refreshKeyUI();
     closeApiModal();
@@ -829,27 +843,28 @@ async function saveApiKeys() {
 
 
 /* Per-page diagnostics: counts and statuses only, no keys, prompts or images. */
-const agnesDiag = {owner:null,epoch:0,proxy:0,images:0,fusions:0,analysis:0,confirmed:0,unknown:0,ok:0,rows:[]};
+const agnesDiag = {owner:null,epoch:0,proxy:0,direct:0,images:0,fusions:0,analysis:0,confirmed:0,unknown:0,ok:0,rows:[]};
 function agnesDiagReset(owner){
-  Object.assign(agnesDiag,{owner,epoch:agnesDiag.epoch+1,proxy:0,images:0,fusions:0,analysis:0,confirmed:0,unknown:0,ok:0,rows:[]});
+  Object.assign(agnesDiag,{owner,epoch:agnesDiag.epoch+1,proxy:0,direct:0,images:0,fusions:0,analysis:0,confirmed:0,unknown:0,ok:0,rows:[]});
   agnesDiagRender();
 }
 function agnesDiagRender(){
   const summary=$('agnesDiagnosticSummary'),counts=$('agnesDiagnosticCounts'),rows=$('agnesDiagnosticRows');
   if(!summary||!counts||!rows)return;
-  summary.textContent='Diagnostic Agnes · '+agnesDiag.proxy+' demande(s) au serveur';
-  counts.textContent='Génération : '+agnesDiag.images+' · Fusion : '+agnesDiag.fusions+' · Analyse : '+agnesDiag.analysis+' · Réponses HTTP OK : '+agnesDiag.ok+'. Tentatives vers Agnes confirmées : '+agnesDiag.confirmed+(agnesDiag.unknown?' · '+agnesDiag.unknown+' réponse(s) sans compteur serveur.':'')+'.';
+  summary.textContent='Diagnostic Agnes · '+agnesDiag.proxy+' via serveur · '+agnesDiag.direct+' directe(s)';
+  counts.textContent='Génération : '+agnesDiag.images+' · Fusion : '+agnesDiag.fusions+' · Analyse : '+agnesDiag.analysis+' · Réponses HTTP OK : '+agnesDiag.ok+'. Tentatives vers Agnes confirmées : '+agnesDiag.confirmed+(agnesDiag.unknown?' · '+agnesDiag.unknown+' demande(s) sans confirmation.':'')+'.';
   rows.textContent=agnesDiag.rows.map(e=>e.time+' · '+e.label+' · '+e.result).join('\n');
 }
-function agnesDiagStart(user,path,kind){
+function agnesDiagStart(user,path,kind,mode='worker'){
   if(agnesDiag.owner!==user.uid)agnesDiagReset(user.uid);
   const label=kind==='fusion'?'Fusion visage':path==='/chat/completions'?'Analyse photo':'Génération image';
-  const e={owner:user.uid,epoch:agnesDiag.epoch,time:new Date().toLocaleTimeString('fr-FR'),label,result:'En cours',start:Date.now()};
-  agnesDiag.proxy++;
+  const e={owner:user.uid,epoch:agnesDiag.epoch,time:new Date().toLocaleTimeString('fr-FR'),label,mode,result:'En cours',start:Date.now()};
+  if(mode==='direct')agnesDiag.direct++;else agnesDiag.proxy++;
   if(label==='Fusion visage')agnesDiag.fusions++;else if(label==='Analyse photo')agnesDiag.analysis++;else agnesDiag.images++;
   agnesDiag.rows.unshift(e);agnesDiag.rows=agnesDiag.rows.slice(0,12);agnesDiagRender();return e;
 }
-function agnesDiagClassify(response,raw){
+function agnesDiagClassify(response,raw,mode='worker'){
+  if(mode==='direct')return response.ok?'Agnes directe : HTTP OK':/\b1015\b/.test(raw)?'Cloudflare 1015 chez Agnes':response.status===429?'Agnes directe : limite de requêtes':'Agnes directe : erreur HTTP';
   const reported=response.headers.get('X-Storylab-Agnes-Kind');
   const kinds={upstream_ok:'Agnes : HTTP OK',cloudflare_1015:'Cloudflare 1015 chez Agnes',agnes_quota_reported:'Quota signalé par Agnes',upstream_rate_limit:'Limite de requêtes Agnes (cause exacte inconnue)',upstream_error:'Erreur renvoyée par Agnes',proxy_error:'Erreur du proxy Storylab'};
   if(Object.prototype.hasOwnProperty.call(kinds,reported))return kinds[reported];
@@ -861,12 +876,12 @@ function agnesDiagClassify(response,raw){
 function agnesDiagFinish(e,response,raw=''){
   if(e.owner!==agnesDiag.owner||e.epoch!==agnesDiag.epoch||e.result!=='En cours')return;
   const header=response?.headers.get('X-Storylab-Agnes-Attempts');
-  const attempts=header!=null&&/^\d{1,2}$/.test(header)?Number(header):null;
+  const attempts=e.mode==='direct'?(response?1:null):header!=null&&/^\d{1,2}$/.test(header)?Number(header):null;
   if(attempts==null)agnesDiag.unknown++;else agnesDiag.confirmed+=attempts;
   if(response?.ok)agnesDiag.ok++;
-  const statuses=response?.headers.get('X-Storylab-Agnes-Statuses');
-  const ray=response?.headers.get('X-Storylab-Agnes-Ray');
-  e.result=(response?agnesDiagClassify(response,raw)+' · HTTP '+response.status:'Échec réseau/lecture · origine inconnue')+' · '+(attempts==null?'tentatives ?':attempts+' tentative(s) Agnes')+(statuses&&/^\d{3}(,\d{3})*$/.test(statuses)?' ['+statuses+']':'')+' · '+Math.round((Date.now()-e.start)/1000)+' s'+(ray&&/^[a-f0-9]{8,32}-[A-Z]{3}$/i.test(ray)?' · Ray '+ray:'');
+  const statuses=e.mode==='direct'?(response?String(response.status):null):response?.headers.get('X-Storylab-Agnes-Statuses');
+  const ray=e.mode==='direct'?response?.headers.get('CF-Ray'):response?.headers.get('X-Storylab-Agnes-Ray');
+  e.result=(e.mode==='direct'?'Direct · ':'Serveur · ')+(response?agnesDiagClassify(response,raw,e.mode)+' · HTTP '+response.status:'Échec réseau/lecture · origine inconnue')+' · '+(attempts==null?'tentatives ?':attempts+' tentative(s) Agnes')+(statuses&&/^\d{3}(,\d{3})*$/.test(statuses)?' ['+statuses+']':'')+' · '+Math.round((Date.now()-e.start)/1000)+' s'+(ray&&/^[a-f0-9]{8,32}-[A-Z]{3}$/i.test(ray)?' · Ray '+ray:'');
   if(!response?.ok&&$('agnesDiagnostic'))$('agnesDiagnostic').open=true;
   agnesDiagRender();
 }
@@ -879,32 +894,27 @@ async function agnesCall(path, payload, tries = 4, kind = '') {
   const user = window.storylabAuth?.getCurrentUser();
   if (!user) throw new Error('Connexion Google requise.');
 
-  const token = await user.getIdToken(true);
+  if(path!=='/images/generations'&&path!=='/chat/completions')throw Error('Route Agnes non autorisée.');
+  const mode=APP.agnesTransport==='direct'?'direct':'worker';
+  const token=mode==='direct'?APP.keys[0]:await user.getIdToken(true);
+  if(!token)throw Error('Clé API Agnes manquante.');
   agnesCheckCooldown();
   if(APP.cancel)throw new Error('Annulé');
 
-  const diagnostic=agnesDiagStart(user,path,kind);
+  const diagnostic=agnesDiagStart(user,path,kind,mode);
   let response,raw;
   try {
-    response = await fetch(
-    'https://storylab-api.pasquet-gregory.workers.dev/agnes' + path,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`
-      },
-      body: JSON.stringify(payload)
-    }
-  );
-
-    raw = await response.text();
-  }catch(e){agnesDiagFinish(diagnostic,null);throw e;}
+    response=await fetch((mode==='direct'?AGNES_BASE:'https://storylab-api.pasquet-gregory.workers.dev/agnes')+path,{
+      method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},
+      body:JSON.stringify(payload),...(mode==='direct'?{mode:'cors',credentials:'omit',redirect:'error'}:{})
+    });
+    raw=await response.text();
+  }catch(e){agnesDiagFinish(diagnostic,response||null);if(mode==='direct'){if(response?.status===429){const hint=response.headers.get('Retry-After');agnesRecordCooldown(agnesRetrySeconds(hint)>0?hint:900);throw agnesCooldownError();}APP.quotaBlocked=true;throw Error('Connexion directe non confirmée (réseau ou CORS). Aucun nouvel essai automatique.');}throw e;}
   agnesDiagFinish(diagnostic,response,raw);
   const quota = response.status===429 || (!response.ok && /\b1015\b|rate.limit|quota|limite temporaire/i.test(raw));
   let data = {},validJSON=true;
   try {data=raw?JSON.parse(raw):{};}catch(e){validJSON=false;}
-  if(quota){agnesRecordCooldown(data?.retryAfter??data?.retry_after,response.headers.get('Retry-After'));const error=agnesCooldownError();error.message=agnesDiagClassify(response,raw)+' — '+error.message;throw error;}
+  if(quota){const hints=[data?.retryAfter??data?.retry_after,response.headers.get('Retry-After')];if(mode==='direct'&&!hints.some(v=>agnesRetrySeconds(v)>0))hints.push(900);agnesRecordCooldown(...hints);const error=agnesCooldownError();error.message=agnesDiagClassify(response,raw,mode)+' — '+error.message;throw error;}
   if(!validJSON)throw Error(`Réponse non JSON (HTTP ${response.status}) : ${raw.slice(0,250)||'Réponse vide'}`);
 
   if (!response.ok) {
@@ -1166,7 +1176,7 @@ async function startProduction(preset){
       $('livePercent').textContent=Math.round((i-1)/count*100)+'%';$('liveProgress').style.width=((i-1)/count*100)+'%';
       try{await renderPlan(i);$('liveImage').src=APP.plans[i-1].url;autosave()}
       catch(e){if(e.message==='Annulé')throw e;msgSlot($('slot-'+i),'Erreur',true);log('ERREUR',`Plan ${i} : ${e.message}`);}
-      if(APP.quotaBlocked){for(let j=i;j<=count;j++)if(!APP.plans[j-1].url&&!APP.plans[j-1].clipUrl)msgSlot($('slot-'+j),'En pause · attendre Agnes',true);log('QUOTA','Agnes indisponible : arrêt des appels restants.');break;}
+      if(APP.quotaBlocked){for(let j=i;j<=count;j++)if(!APP.plans[j-1].url&&!APP.plans[j-1].clipUrl)msgSlot($('slot-'+j),agnesRemaining()>0?'En pause · attendre Agnes':'Connexion directe non confirmée',true);log('AGNES','Agnes indisponible : arrêt des appels restants.');break;}
       if(i<count)await sleep(3500);
     }
     const progress=()=>{const pct=Math.round(APP.plans.filter(p=>p.url||p.clipUrl).length/count*100);$('livePercent').textContent=pct+'%';$('liveProgress').style.width=pct+'%';};
