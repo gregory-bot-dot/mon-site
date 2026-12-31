@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>STORYLAB & AVATAR LAB // v14.6.1</title>
+<title>STORYLAB & AVATAR LAB // v14.6.2</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module" src="./firebase-auth.js"></script>
@@ -159,7 +159,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 </div>
 <div class="header">
-  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.6.1</span></div>
+  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.6.2</span></div>
   <div class="badges">
     <a class="back" href="https://gregory-bot-dot.github.io/ANGUS/" style="text-decoration:none">🧠 ANGUS</a>
     <button class="back hidden" id="backBtn" onclick="goHome()">← Menu</button>
@@ -1006,7 +1006,7 @@ function updatePlanSlot(n){
   
   let img;
   if(p.clipUrl){img=document.createElement('video');img.src=p.clipUrl;img.autoplay=true;img.loop=true;img.muted=true;img.playsInline=true;img.controls=true}
-  else{img=document.createElement('img');img.src=p.url;img.alt='Plan '+n}
+  else{img=document.createElement('img');img.alt='Plan '+n;img.onerror=()=>{const fallback=historyDurableUrl(p.mediaSourceUrl,'image');if(fallback&&p.url!==fallback){p.url=fallback;p.blob=null;p.historyUnreadable=[...new Set([...(p.historyUnreadable||[]),'blob'])];img.src=fallback;}else{p.mediaSourceUrl=historyDurableUrl(p.url,'image')||p.mediaSourceUrl;p.url=null;p.blob=null;p.historyUnreadable=[...new Set([...(p.historyUnreadable||[]),'blob'])];img.alt='Image indisponible · sauvegarde conservée';const warning=document.createElement('div');warning.className='slot-msg err';warning.textContent='Image indisponible. Ancienne sauvegarde conservée.';img.replaceWith(warning);$('saveState').textContent='Un média n’a pas pu être affiché. Ancienne sauvegarde conservée.';}};img.src=p.url;}
   
   const lb=document.createElement('div');lb.className='plan-label';lb.textContent='PLAN '+n;
   slot.append(act,img,lb);
@@ -1034,7 +1034,7 @@ async function renderPlan(n){
     refImage = APP.plans[n-2].url;
   }
   p.url=await generateImage(prompt,'9:16',APP.seed,refImage);
-  p.blob=await toBlob(p.url);
+  p.mediaSourceUrl=null;p.blob=await toBlob(p.url);p.historyUnreadable=(p.historyUnreadable||[]).filter(f=>f!=='blob');
   if(APP.refPhoto&&$('fuseFace')&&$('fuseFace').checked&&!APP.noFuse){
     try{
       if($('termStatus')) $('termStatus').textContent='Fusion visage…';
@@ -1070,7 +1070,7 @@ async function quickEditPlan(n){
     const engPrompt = await generateText(sys, instruction);
     const promptText = `Edit this image: ${engPrompt}. Keep exact character, lighting, background.`;
     const url = await generateImage(promptText, '9:16', APP.seed, p.url);
-    p.url = url; p.blob = await toBlob(url);
+    p.url = url;p.mediaSourceUrl=null;p.blob = await toBlob(url);p.historyUnreadable=(p.historyUnreadable||[]).filter(f=>f!=='blob');
     updatePlanSlot(n); setStatus('Terminé','green');autosave();
   }catch(e){if(p.url||p.clipUrl)updatePlanSlot(n);else msgSlot($('slot-'+n),'Erreur',true);$('readyAlert').textContent=e.message;setStatus('Erreur','red');}
   finally{ APP.busy=false; }
@@ -1382,21 +1382,116 @@ async function historyProjectStore(mode,operation){
   try{return await new Promise((resolve,reject)=>{
     const tx=db.transaction('projects',mode),req=operation(tx.objectStore('projects'));
     tx.oncomplete=()=>resolve(req.result);
-    tx.onerror=tx.onabort=()=>reject(tx.error||Error('Sauvegarde interrompue.'));
+    let requestError;req.onerror=()=>{requestError=req.error;};tx.onerror=e=>{requestError=requestError||e.target?.error||tx.error;};tx.onabort=()=>reject(tx.error||requestError||Error('Sauvegarde interrompue par le navigateur.'));
   });}finally{db.close();}
 }
 function historyValidState(o){return !!(o&&Array.isArray(o.plans)&&o.plans.length);}
-function historyPlanSnapshot(p){
-  const q={...p};if(typeof q.url==='string'&&q.url.startsWith('blob:'))q.url=null;
-  if(typeof q.clipUrl==='string'&&q.clipUrl.startsWith('blob:'))q.clipUrl=null;return q;
+// Persist only plain bytes, not browser-managed Blob handles or temporary URLs.
+const ANGUS_MEDIA_ENCODING='angus.media-bytes.v1';
+const historyMediaCache=new WeakMap();
+let historyRestoreToken=0;
+function historyPackedMedia(value,kind){
+  return !!(value&&value.encoding===ANGUS_MEDIA_ENCODING&&value.bytes instanceof ArrayBuffer&&value.bytes.byteLength>0&&typeof value.type==='string'&&value.type.startsWith(kind+'/'));
 }
-function historyHydratePlan(p){
-  const q={voice:null,blob:null,clipBlob:null,...p};
-  if(q.blob instanceof Blob&&q.blob.size>0)q.url=URL.createObjectURL(q.blob);
-  else if(q.url?.startsWith('blob:'))q.url=null;
-  if(q.clipBlob instanceof Blob&&q.clipBlob.size>0)q.clipUrl=URL.createObjectURL(q.clipBlob);
-  else if(q.clipUrl?.startsWith('blob:'))q.clipUrl=null;
+function historyDurableUrl(value,kind){
+  return typeof value==='string'&&(/^https:\/\//i.test(value)||value.startsWith('data:'+kind+'/'))?value:null;
+}
+async function historyPackMedia(value,kind){
+  if(historyPackedMedia(value,kind))return value;
+  if(!(value instanceof Blob)||!value.size||!value.type.startsWith(kind+'/'))throw Error('Média '+kind+' illisible.');
+  let promise=historyMediaCache.get(value);
+  if(!promise){
+    promise=(async()=>{
+      const bytes=typeof value.arrayBuffer==='function'?await value.arrayBuffer():await new Promise((resolve,reject)=>{
+        const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error||Error('Lecture média impossible.'));reader.readAsArrayBuffer(value);
+      });
+      if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==value.size)throw Error('Lecture média incomplète.');
+      return {encoding:ANGUS_MEDIA_ENCODING,type:value.type,bytes};
+    })();
+    historyMediaCache.set(value,promise);
+    promise.catch(()=>historyMediaCache.delete(value));
+  }
+  return promise;
+}
+async function historyReadMedia(value,kind){
+  if(!value)return null;
+  const packed=await historyPackMedia(value,kind);
+  const blob=new Blob([packed.bytes],{type:packed.type});
+  historyMediaCache.set(blob,Promise.resolve(packed));
+  return blob;
+}
+function historyPlanSnapshot(p){
+  const q={...p};
+  q.url=historyDurableUrl(p.url,'image')||historyDurableUrl(p.mediaSourceUrl,'image');
+  q.clipUrl=historyDurableUrl(p.clipUrl,'video')||historyDurableUrl(p.clipSourceUrl,'video');
+  delete q.mediaSourceUrl;delete q.clipSourceUrl;
   return q;
+}
+async function historyPackPlan(p){
+  const q={...p};const failed=p.historyUnreadable||[];
+  for(const [field,kind,urlField] of [['blob','image','url'],['clipBlob','video','clipUrl'],['voice','audio',null]]){
+    const value=q[field];
+    if(value){
+      try{q[field]=await historyPackMedia(value,kind);}
+      catch(error){const recovered=urlField?await studioAsset(null,q[urlField],kind):null;if(!recovered)throw Error('Média '+kind+' non sauvegardé : '+error.message+' · ancienne sauvegarde conservée.');q[field]=recovered;}
+    }else if(failed.includes(field)){
+      const recovered=urlField?await studioAsset(null,q[urlField],kind):null;
+      if(!recovered)throw Error('Ancien média '+kind+' illisible · ancienne sauvegarde conservée.');
+      q[field]=recovered;
+    }
+    // A data URL duplicates the same bytes; HTTPS URLs remain as recovery fallbacks.
+    if(urlField&&q[field]&&q[urlField]?.startsWith('data:'))q[urlField]=null;
+  }
+  delete q.historyUnreadable;return q;
+}
+async function historyPackState(state){
+  const plans=[];
+  for(const p of state.plans)plans.push(await historyPackPlan(p));
+  return {...state,plans};
+}
+async function historyHydratePlan(p){
+  const q={voice:null,blob:null,clipBlob:null,...p,historyUnreadable:[]};
+  const imageSource=historyDurableUrl(p.url,'image')||historyDurableUrl(p.mediaSourceUrl,'image');
+  const clipSource=historyDurableUrl(p.clipUrl,'video')||historyDurableUrl(p.clipSourceUrl,'video');
+  q.mediaSourceUrl=imageSource;q.clipSourceUrl=clipSource;
+  q.url=imageSource;q.clipUrl=clipSource;
+  for(const [field,kind,urlField] of [['blob','image','url'],['clipBlob','video','clipUrl'],['voice','audio',null]]){
+    if(!p[field]){q[field]=null;if(urlField&&typeof p[urlField]==='string'&&p[urlField].startsWith('blob:')&&!q[urlField])q.historyUnreadable.push(field);continue;}
+    try{q[field]=await historyReadMedia(p[field],kind);if(urlField&&q[field])q[urlField]=URL.createObjectURL(q[field]);}
+    catch(e){q[field]=null;q.historyUnreadable.push(field);}
+  }
+  return q;
+}
+async function historyHydratePlans(plans,ref,owner){
+  const result=[];
+  for(const p of plans)result.push(await historyHydratePlan(p));
+  // Older full-project records may be missing a Blob. Recover only the exact
+  // owner's matching gallery reference with an unambiguous one-image-per-plan mapping.
+  if(ref?.id&&result.some(p=>!p.blob)){
+    try{
+      const items=await idbRun('readonly',s=>s.getAll());
+      const candidates=items.filter(it=>it.ownerUid===owner&&it.projectRef?.kind===ref.kind&&it.projectRef?.id===ref.id&&Array.isArray(it.images)&&it.images.length===result.length).sort((a,b)=>b.id-a.id);
+      if(candidates.length){
+        for(let i=0;i<result.length;i++){
+          const q=result[i],value=candidates[0].images[i];if(q.blob||q.url)continue;
+          try{
+            if(typeof value==='string'){
+              if(!q.url){q.url=historyDurableUrl(value,'image');q.mediaSourceUrl=q.url;}
+            }else{
+              q.blob=await historyReadMedia(value,'image');
+              if(q.blob){q.url=URL.createObjectURL(q.blob);q.historyUnreadable=q.historyUnreadable.filter(f=>f!=='blob');}
+            }
+          }catch{}
+        }
+      }
+    }catch{}
+  }
+  return result;
+}
+function historyRestoreMediaStatus(){
+  const unreadable=APP.plans.reduce((n,p)=>n+(p.historyUnreadable?.length||0),0),missing=APP.plans.filter(p=>!p.url&&!p.clipUrl).length;
+  $('saveState').textContent=unreadable?'Ancienne sauvegarde conservée · '+unreadable+' média(s) à récupérer. Aucune régénération automatique.':missing?'Projet restauré · '+missing+' plan(s) sans média.':'Projet restauré avec les médias enregistrés.';
+  setStatus(missing?'Projet incomplet':unreadable?'Médias à vérifier':'Projet terminé',missing||unreadable?'blue':'green');
 }
 function historyLegacy(){
   try{const o=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');return wiOwner()&&historyValidState(o)&&(!o.ownerUid||o.ownerUid===wiOwner())?o:null;}catch{return null;}
@@ -1408,7 +1503,7 @@ function historyArchiveCurrent(){
   const owner=wiOwner();if(!owner||APP.wiSource||!APP.plans.length||(APP.projectOwner&&APP.projectOwner!==owner))return;
   APP.projectId=APP.projectId||crypto.randomUUID();APP.projectOwner=owner;
   const id=APP.projectId,record={id,ownerUid:owner,updatedAt:new Date().toISOString(),state:historyCurrentState()};
-  projectHistoryQueue=projectHistoryQueue.catch(()=>{}).then(()=>historyProjectStore('readwrite',s=>s.put(record))).then(()=>{
+  projectHistoryQueue=projectHistoryQueue.catch(()=>{}).then(async()=>{record.state=await historyPackState(record.state);return historyProjectStore('readwrite',s=>s.put(record));}).then(()=>{
     if(APP.projectId===id&&wiOwner()===owner&&$('saveState'))$('saveState').textContent='Projet complet enregistré sur cet appareil.';
   }).catch(e=>{if(APP.projectId===id&&wiOwner()===owner&&$('saveState'))$('saveState').textContent='Sauvegarde complète impossible : '+e.message;});
 }
@@ -1420,32 +1515,34 @@ function autosave(){
   // Retain legacy last-project fallback, without large media blobs.
   try{
     const o={projectId:APP.projectId,ownerUid:APP.projectOwner,idea:APP.idea,style:APP.style,stylePrompt:APP.stylePrompt,total:APP.total,character:APP.character,bible:APP.bible,cast:APP.cast,format:APP.format,seed:APP.seed,
-      plans:APP.plans.map(p=>({scene:p.scene,role:p.role,dur:p.dur,loc:p.loc,chars:p.chars,outfit:p.outfit,cam:p.cam,move:p.move,cont:p.cont,dialogue:p.dialogue,narr:p.narr,sub:p.sub,fx:p.fx,clipDur:p.clipDur,url:(p.url&&!p.url.startsWith('data:')&&!p.url.startsWith('blob:'))?p.url:null,clipUrl:p.clipUrl&&!p.clipUrl.startsWith('blob:')?p.clipUrl:null}))};
+      plans:APP.plans.map(p=>({scene:p.scene,role:p.role,dur:p.dur,loc:p.loc,chars:p.chars,outfit:p.outfit,cam:p.cam,move:p.move,cont:p.cont,dialogue:p.dialogue,narr:p.narr,sub:p.sub,fx:p.fx,clipDur:p.clipDur,url:[p.url,p.mediaSourceUrl].find(u=>/^https:\/\//i.test(u||''))||null,clipUrl:[p.clipUrl,p.clipSourceUrl].find(u=>/^https:\/\//i.test(u||''))||null}))};
     localStorage.setItem(SAVE_KEY,JSON.stringify(o));
   }catch(e){}
 }
 function checkResume(){$('resumeBtn').classList.toggle('hidden',!!APP.wiSource||!!APP.reopenedProject||!historyLegacy());}
-function historyRestoreFree(o,id,owner){
+async function historyRestoreFree(o,id,owner){
   if(APP.busy||REC||!historyValidState(o)||owner!==wiOwner())return;
-  if(id&&APP.projectId===id&&!APP.wiSource&&APP.plans.length){APP.reopenedProject=true;wiUpdateStudioMode();switchTab('studio');$('plansCard').scrollIntoView({block:'start'});return;}
-  if(APP.plans.length)autosave();
+  const token=++historyRestoreToken,same=id&&APP.projectId===id&&!APP.wiSource;
+  const restored=await historyHydratePlans(o.plans,{kind:'storylab',id},owner);
+  if(token!==historyRestoreToken||owner!==wiOwner()||APP.busy||REC)return;
+  if(!same&&APP.plans.length)autosave();
   masterStop();
   Object.assign(APP,{wiSource:null,projectId:id||crypto.randomUUID(),projectOwner:owner,reopenedProject:true,idea:o.idea,style:o.style||DEFAULT_ART_STYLE,stylePrompt:o.stylePrompt||null,total:o.total,character:o.character||'',bible:o.bible||null,cast:o.cast||[],noRef:false,noFuse:false,seed:o.seed??Math.floor(Math.random()*1000),format:o.format||'Court-métrage / Fiction',genre:'Tous'});
-  APP.refPhoto=APP.cast[0]||null;APP.plans=o.plans.map(historyHydratePlan);
+  APP.refPhoto=APP.cast[0]||null;APP.plans=restored;
   $('ideaInput').value=o.idea||'';wiSetFormat(APP.format);wiSetSelect('totalDur',o.total||60,(o.total||60)+' s');wiSetSelect('planCountSelect',APP.plans.length,APP.plans.length+' plans');castRender();renderPills();renderStyles();wiUpdateStudioMode();
   ['plansCard','logCard','controlRoom'].forEach(id=>$(id).classList.remove('hidden'));renderGrid(APP.plans.length);
   APP.plans.forEach((p,i)=>{if(p.url||p.clipUrl)updatePlanSlot(i+1);else msgSlot($('slot-'+(i+1)),'À générer',true);});
-  showBible();showMaster();setStatus(APP.plans.every(p=>p.url||p.clipUrl)?'Projet terminé':'Projet incomplet',APP.plans.every(p=>p.url||p.clipUrl)?'green':'blue');
-  autosave();switchTab('studio');$('plansCard').scrollIntoView({block:'start'});
+  showBible();showMaster();historyRestoreMediaStatus();
+  switchTab('studio');$('plansCard').scrollIntoView({block:'start'});
 }
 async function restoreProject(){
   if(APP.busy||REC)return;
   const owner=wiOwner(),o=historyLegacy();if(!owner||!o)return;
   try{
     await projectHistoryQueue;
-    if(o.projectId){const record=await historyProjectStore('readonly',s=>s.get(o.projectId));if(record?.ownerUid===owner&&historyValidState(record.state)){historyRestoreFree(record.state,record.id,owner);return;}}
+    if(o.projectId){const record=await historyProjectStore('readonly',s=>s.get(o.projectId));if(record?.ownerUid===owner&&historyValidState(record.state)){await historyRestoreFree(record.state,record.id,owner);return;}}
   }catch(e){}
-  if(wiOwner()===owner)historyRestoreFree(o,o.projectId||null,owner);
+  if(wiOwner()===owner)await historyRestoreFree(o,o.projectId||null,owner);
 }
 function historyNewProject(){
   if(APP.busy||REC)return;
@@ -1460,15 +1557,17 @@ function historyNewProject(){
 function videoStudioTransfer(record){
   return new Promise((resolve,reject)=>{
     const req=indexedDB.open('angus-media-handoff-v1',1);
-    req.onupgradeneeded=()=>req.result.createObjectStore('transfers');
-    req.onerror=()=>reject(req.error);
+    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('transfers'))req.result.createObjectStore('transfers');};
+    req.onerror=()=>reject(req.error||Error('Stockage de transfert indisponible.'));
+    req.onblocked=()=>reject(Error('Stockage de transfert bloqué. Ferme les autres onglets Studio.'));
     req.onsuccess=()=>{
       const db=req.result;
       try{
-        const tx=db.transaction('transfers','readwrite');
+        const tx=db.transaction('transfers','readwrite');let requestError;
         tx.oncomplete=()=>{db.close();resolve();};
-        tx.onerror=tx.onabort=()=>{db.close();reject(tx.error||Error('Transfert interrompu.'));};
-        tx.objectStore('transfers').put(record,'latest-storylab');
+        tx.onerror=e=>{requestError=requestError||e.target?.error||tx.error;};
+        tx.onabort=()=>{db.close();const error=tx.error||requestError;reject(error?.name==='QuotaExceededError'?Error('Espace local insuffisant pour le dossier. Ne supprime pas les données Storylab.'):Error('Stockage de transfert : '+(error?.message||'transaction annulée par le navigateur')));};
+        const put=tx.objectStore('transfers').put(record,'latest-storylab');put.onerror=()=>{requestError=put.error;};
       }catch(err){db.close();reject(err);}
     };
   });
@@ -1477,13 +1576,15 @@ function studioAssetUrl(value,kind){
   if(typeof value!=='string')return '';
   try{const u=new URL(value);return u.protocol==='https:'||u.protocol==='blob:'||u.protocol==='data:'&&value.startsWith('data:'+kind+'/')?value:'';}catch{return '';}
 }
-async function studioAsset(blob,url,kind){
-  const valid=b=>b instanceof Blob&&b.size>0&&b.type.startsWith(kind+'/');
-  if(valid(blob))return blob;
-  const src=studioAssetUrl(url,kind);if(!src)return null;
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
-  try{const r=await fetch(src,{credentials:'omit',signal:controller.signal});if(!r.ok)return null;const b=await r.blob();return valid(b)?b:null;}
-  catch{return null;}finally{clearTimeout(timer);}
+async function studioAsset(blob,url,kind,fallbackUrl=null){
+  if(blob){try{return await historyPackMedia(blob,kind);}catch{}}
+  for(const candidate of new Set([url,fallbackUrl])){
+    const src=studioAssetUrl(candidate,kind);if(!src)continue;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+    try{const r=await fetch(src,{credentials:'omit',signal:controller.signal});if(!r.ok)continue;const b=await r.blob();return await historyPackMedia(b,kind);}
+    catch{}finally{clearTimeout(timer);}
+  }
+  return null;
 }
 let videoStudioSending=false;
 async function sendToVideoStudio(){
@@ -1491,7 +1592,7 @@ async function sendToVideoStudio(){
   if(APP.busy||videoStudioSending)return;
   msg.classList.remove('hidden');
   if(!APP.plans.length){msg.textContent='Aucun plan à transmettre.';return;}
-  if(APP.wiSource&&APP.wiSource.ownerUid!==wiOwner()){msg.textContent='Ce dossier appartient à un autre compte.';return;}
+  if((APP.projectOwner&&APP.projectOwner!==wiOwner())||(APP.wiSource&&APP.wiSource.ownerUid!==wiOwner())){msg.textContent='Ce dossier appartient à un autre compte.';return;}
   if(location.origin!=='https://gregory-bot-dot.github.io'){msg.textContent='Ouvre Storylab depuis GitHub Pages pour le transfert local.';return;}
   videoStudioSending=true;btn.disabled=true;
   const user=window.storylabAuth?.getCurrentUser();
@@ -1499,20 +1600,23 @@ async function sendToVideoStudio(){
     if(!user)throw Error('Connexion Storylab requise.');
     masterStop();autosave();
     const id=crypto.randomUUID(),snapshot=APP.plans.map(p=>({...p}));
-    const record={schema:'angus.storylab.video-studio',version:1,id,createdAt:new Date().toISOString(),
+    const record={schema:'angus.storylab.video-studio',version:2,id,createdAt:new Date().toISOString(),
       title:String(APP.bible?.title||APP.idea||'Projet Storylab'),topic:String(APP.idea||''),format:String(APP.format||''),style:String(APP.stylePrompt||APP.style||''),
       source:APP.wiSource?{app:'WHAT-IF-LAB',projectId:APP.wiSource.sourceId,version:APP.wiSource.sourceUpdatedAt}:null,scenes:[]};
     for(let i=0;i<snapshot.length;i++){
       const p=snapshot[i];
       msg.textContent='Préparation du transfert · plan '+(i+1)+'/'+snapshot.length;
-      const image=await studioAsset(p.blob,p.url,'image'),clip=await studioAsset(p.clipBlob,p.clipUrl,'video'),voice=await studioAsset(p.voice,null,'audio');
-      record.scenes.push({n:i+1,title:String(p.role||'Plan '+(i+1)),visual:String(p.scene||''),duration:Number(planDur(p)),plannedDuration:Number(p.dur)||null,narration:String(p.narr||''),subtitle:String(p.sub||''),dialogue:String(p.dialogue||''),location:String(p.loc||''),camera:String(p.cam||''),movement:String(p.move||''),sound:String(p.sound||''),transition:String(p.transition||''),image,clip,voice,imageUrl:!image&&/^https:\/\//i.test(p.url||'')?p.url:'',clipUrl:!clip&&/^https:\/\//i.test(p.clipUrl||'')?p.clipUrl:''});
+      const image=await studioAsset(p.blob,p.url,'image',p.mediaSourceUrl),clip=await studioAsset(p.clipBlob,p.clipUrl,'video',p.clipSourceUrl),voice=await studioAsset(p.voice,null,'audio');
+      record.scenes.push({n:i+1,title:String(p.role||'Plan '+(i+1)),visual:String(p.scene||''),duration:Number(planDur(p)),plannedDuration:Number(p.dur)||null,narration:String(p.narr||''),subtitle:String(p.sub||''),dialogue:String(p.dialogue||''),location:String(p.loc||''),camera:String(p.cam||''),movement:String(p.move||''),sound:String(p.sound||''),transition:String(p.transition||''),image,clip,voice,imageUrl:!image?[p.url,p.mediaSourceUrl].find(u=>/^https:\/\//i.test(u||''))||'':'',clipUrl:!clip?[p.clipUrl,p.clipSourceUrl].find(u=>/^https:\/\//i.test(u||''))||'':''});
       if(window.storylabAuth?.getCurrentUser()?.uid!==user.uid)throw Error('Compte modifié pendant le transfert.');
     }
+    const available=record.scenes.filter(s=>s.image||s.clip||s.imageUrl||s.clipUrl).length;
+    if(!available&&snapshot.some(q=>q.blob||q.url||q.clipBlob||q.clipUrl||q.historyUnreadable?.length))throw Error('Aucun média n’a pu être récupéré. Les plans sont conservés ; vérifie les images dans l’historique');
+    await Promise.all([projectHistoryQueue,wiSaveQueue]);
     await videoStudioTransfer(record);
-    msg.textContent='Dossier prêt : '+record.scenes.length+' plans. Ouverture de Video Studio…';
-    window.location.assign('/VIDEO-STUDIO/#storylab='+encodeURIComponent(id));
-  }catch(e){msg.textContent='Transfert impossible : '+(e.message||'stockage indisponible')+'. Le projet Storylab est conservé.';}
+    msg.textContent='Dossier prêt : '+record.scenes.length+' plans, '+available+' avec média. Ouverture de Video Studio…';
+    window.location.assign('/VIDEO-STUDIO/?v=1.4#storylab='+encodeURIComponent(id));
+  }catch(e){msg.textContent='Transfert impossible (v14.6.2) : '+(e.message||'stockage indisponible')+'. Le projet Storylab est conservé.';}
   finally{videoStudioSending=false;btn.disabled=false;}
 }
 
@@ -1714,7 +1818,7 @@ async function animateWithMagicHour() {
 
     if (!finalUrl) throw new Error('Délai dépassé.');
     
-    p.clipUrl = finalUrl; p.clipBlob = null; p.clipDur = payload.end_seconds;
+    p.clipUrl = finalUrl;p.clipSourceUrl=null;p.clipBlob = null;p.historyUnreadable=(p.historyUnreadable||[]).filter(f=>f!=='clipBlob'); p.clipDur = payload.end_seconds;
     updatePlanSlot(n); autosave();
     add('✓ Plan '+n+' animé !');
     setStatus('Terminé', 'green');
@@ -1735,7 +1839,7 @@ function importExternalVideo(input) {
   if (!file || !file.type.startsWith('video/')) return;
 
   const p = APP.plans[n-1];
-  p.clipBlob = file;
+  p.clipBlob = file;p.clipSourceUrl=null;p.historyUnreadable=(p.historyUnreadable||[]).filter(f=>f!=='clipBlob');
   p.clipUrl = URL.createObjectURL(file);
   p.clipDur = p.dur || 5; 
   
@@ -1936,11 +2040,12 @@ function libSend(){
 }
 
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('storylab',1);r.onupgradeneeded=()=>r.result.createObjectStore('h',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
-async function idbRun(mode,fn){const db=await idb();return new Promise((res,rej)=>{const t=db.transaction('h',mode),q=fn(t.objectStore('h'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})}
+async function idbRun(mode,fn){const db=await idb();try{return await new Promise((res,rej)=>{const t=db.transaction('h',mode),q=fn(t.objectStore('h'));let requestError;if(q)q.onerror=()=>{requestError=q.error;};t.oncomplete=()=>res(q&&q.result);t.onerror=e=>{requestError=requestError||e.target?.error||t.error;};t.onabort=()=>rej(t.error||requestError||Error('Galerie : transaction annulée.'));});}finally{db.close();}}
 async function saveToHistory(item){
   try{
     item.id=Date.now();item.date=new Date().toLocaleString('fr-FR');item.ownerUid=item.ownerUid||wiOwner();
     if(item.ownerUid!==wiOwner()||!item.ownerUid)return;
+    item.images=await Promise.all((item.images||[]).map(async value=>typeof value==='string'?value:historyPackMedia(value,'image')));
     await idbRun('readwrite',s=>s.put(item));
     const all=await idbRun('readonly',s=>s.getAll());
     all.filter(o=>o.ownerUid===item.ownerUid).sort((a,b)=>b.id-a.id).slice(20).forEach(o=>idbRun('readwrite',s=>s.delete(o.id)));
@@ -1950,7 +2055,7 @@ function historyRecordTitle(state, fallback){
   return String(state.bible?.title||fallback||state.idea||'Projet sans titre').slice(0,120);
 }
 function historyRecordMeta(state,kind,date){
-  const count=state.plans.filter(p=>p.blob?.size||p.clipBlob?.size||(p.url&&!p.url.startsWith('blob:'))||(p.clipUrl&&!p.clipUrl.startsWith('blob:'))).length;
+  const count=state.plans.filter(p=>p.blob?.size||p.clipBlob?.size||historyPackedMedia(p.blob,'image')||historyPackedMedia(p.clipBlob,'video')||(p.url&&!p.url.startsWith('blob:'))||(p.clipUrl&&!p.clipUrl.startsWith('blob:'))).length;
   return (kind==='whatif'?'What If Lab':'Storylab')+' · '+count+'/'+state.plans.length+' plans disponibles · '+(count===state.plans.length?'Terminé':'À compléter')+(date?' · '+new Date(date).toLocaleDateString('fr-FR'):'');
 }
 async function historyOpenRef(kind,id){
@@ -1964,12 +2069,12 @@ async function historyOpenRef(kind,id){
       const record=await wiStore('readonly',s=>s.get('production:'+id),'visuals');
       if(owner!==wiOwner()||APP.busy||REC)return;
       if(record?.ownerUid!==owner||record.source?.id!==id||record.source?.ownerUid!==owner||!historyValidState(record.state))throw Error('Projet indisponible sur cet appareil.');
-      wiRestoreProduction(record,{id});$('plansCard').scrollIntoView({block:'start'});
+      await wiRestoreProduction(record,{id});$('plansCard').scrollIntoView({block:'start'});
     }else if(kind==='storylab'){
       const record=await historyProjectStore('readonly',s=>s.get(id));
       if(owner!==wiOwner()||APP.busy||REC)return;
       if(record?.ownerUid!==owner||!historyValidState(record.state))throw Error('Projet indisponible sur cet appareil.');
-      historyRestoreFree(record.state,id,owner);
+      await historyRestoreFree(record.state,id,owner);
     }
   }catch(e){if(wiOwner()===owner)status.textContent=e.message;}
 }
@@ -2009,8 +2114,8 @@ async function loadHistoryUI(){
     else{const note=document.createElement('div');note.className='cd';note.textContent='Ancienne galerie : images uniquement. Les projets complets sont listés ci-dessus.';card.appendChild(note);}
     const th=document.createElement('div');th.className='thumbs';
     (it.images||[]).forEach(src=>{
-      const u=typeof src==='string'?src:URL.createObjectURL(src);
-      const im=document.createElement('img');im.src=u;im.alt='';im.onclick=()=>window.open(u,'_blank');th.appendChild(im);
+      const im=document.createElement('img');im.alt='Image de la galerie';th.appendChild(im);
+      (async()=>{try{const u=typeof src==='string'?src:URL.createObjectURL(await historyReadMedia(src,'image'));im.src=u;im.onclick=()=>window.open(u,'_blank');}catch{im.alt='Image indisponible';}})();
     });
     card.appendChild(th);list.appendChild(card);
   });
@@ -2054,8 +2159,7 @@ async function wiStore(mode,operation,storeName='dossiers'){
   try{return await new Promise((resolve,reject)=>{
     const tx=db.transaction(storeName,mode),req=operation(tx.objectStore(storeName));
     tx.oncomplete=()=>resolve(req.result);
-    tx.onerror=()=>reject(tx.error);
-    tx.onabort=()=>reject(tx.error||new Error('Sauvegarde interrompue.'));
+    let requestError;req.onerror=()=>{requestError=req.error;};tx.onerror=e=>{requestError=requestError||e.target?.error||tx.error;};tx.onabort=()=>reject(tx.error||requestError||Error('Sauvegarde interrompue par le navigateur.'));
   });}finally{db.close();}
 }
 function wiButton(label,action){
@@ -2268,18 +2372,20 @@ function wiSaveProduction(){
   const source=APP.wiSource;if(!source||source.ownerUid!==wiOwner()||!APP.plans.length)return;
   const state={idea:APP.idea,style:APP.style,stylePrompt:APP.stylePrompt,total:APP.total,character:APP.character,bible:APP.bible,format:APP.format,seed:APP.seed,plans:APP.plans.map(historyPlanSnapshot)};
   const record={id:wiVisualId('production',source),ownerUid:source.ownerUid,source,state,updatedAt:new Date().toISOString()};
-  wiSaveQueue=wiSaveQueue.catch(()=>{}).then(()=>wiStore('readwrite',x=>x.put(record),'visuals')).then(()=>{if(APP.wiSource?.id===source.id&&wiOwner()===source.ownerUid)$('saveState').textContent='Réalisation sauvegardée sur cet appareil.';}).catch(e=>{if(APP.wiSource?.id===source.id)$('saveState').textContent='Sauvegarde impossible : '+e.message;});
+  wiSaveQueue=wiSaveQueue.catch(()=>{}).then(async()=>{record.state=await historyPackState(record.state);return wiStore('readwrite',x=>x.put(record),'visuals');}).then(()=>{if(APP.wiSource?.id===source.id&&wiOwner()===source.ownerUid)$('saveState').textContent='Réalisation sauvegardée sur cet appareil.';}).catch(e=>{if(APP.wiSource?.id===source.id)$('saveState').textContent='Sauvegarde impossible : '+e.message;});
 }
-function wiRestoreProduction(record,item){
+async function wiRestoreProduction(record,item){
   if(APP.busy||REC||record.ownerUid!==wiOwner()||item.id!==record.source?.id||!Array.isArray(record.state?.plans)||!record.state.plans.length)return;
-  if(APP.wiSource?.id===item.id&&APP.plans.length){switchTab('studio');return;}
-  wiCaptureFree();masterStop();const o=record.state;
+  const token=++historyRestoreToken,owner=wiOwner(),same=APP.wiSource?.id===item.id,o=record.state;
+  const restored=await historyHydratePlans(o.plans,{kind:'whatif',id:item.id},owner);
+  if(token!==historyRestoreToken||owner!==wiOwner()||APP.busy||REC)return;
+  if(!same)wiCaptureFree();masterStop();
   Object.assign(APP,{projectId:null,projectOwner:record.ownerUid,reopenedProject:false,wiSource:record.source,idea:o.idea,style:o.style,stylePrompt:o.stylePrompt,total:o.total,character:o.character,bible:o.bible,seed:o.seed,cast:[],refPhoto:null,noFuse:false,noRef:false});
-  APP.plans=o.plans.map(historyHydratePlan);
+  APP.plans=restored;
   $('ideaInput').value=o.idea;wiSetFormat(o.format||'TikTok / Reel');wiSetSelect('totalDur',o.total,o.total+' s');wiSetSelect('planCountSelect',APP.plans.length,APP.plans.length+' plans');castRender();renderStyles();wiUpdateStudioMode();
   ['plansCard','logCard','controlRoom'].forEach(id=>$(id).classList.remove('hidden'));renderGrid(APP.plans.length);
   APP.plans.forEach((p,i)=>{if(p.url||p.clipUrl)updatePlanSlot(i+1);else msgSlot($('slot-'+(i+1)),'À générer',true);});
-  showBible();showMaster();switchTab('studio');
+  showBible();showMaster();historyRestoreMediaStatus();switchTab('studio');
 }
 function wiStartOrRetry(){return APP.wiSource||APP.reopenedProject?retryFailed():startProduction();}
 async function retryFailed(){
