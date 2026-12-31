@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>STORYLAB & AVATAR LAB // v14.5.1</title>
+<title>STORYLAB & AVATAR LAB // v14.5.2</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module" src="./firebase-auth.js"></script>
@@ -159,7 +159,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 </div>
 <div class="header">
-  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.5.1</span></div>
+  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.5.2</span></div>
   <div class="badges">
     <a class="back" href="https://gregory-bot-dot.github.io/ANGUS/" style="text-decoration:none">🧠 ANGUS</a>
     <button class="back hidden" id="backBtn" onclick="goHome()">← Menu</button>
@@ -506,10 +506,12 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
 <script>
 const AGNES_BASE='https://apihub.agnes-ai.com/v1', TEXT_MODEL='agnes-3.0-flash', IMG_MODEL='agnes-image-2.5-flash';
 const MH_BASE='https://api.magichour.ai/v1';
-const APP={format:'Court-métrage / Fiction',genre:'Tous',style:'Kung-fu classique',keys:[],mhKey:'',puppetryKey:'',busy:false,cancel:false,quotaBlocked:false,photos:{idea:null,avatar:null,free:null,scene:null,face:null},plans:[]};
+const DEFAULT_ART_STYLE='Cinéma réaliste';
+const APP={format:'Court-métrage / Fiction',genre:'Tous',style:DEFAULT_ART_STYLE,keys:[],mhKey:'',puppetryKey:'',busy:false,cancel:false,quotaBlocked:false,photos:{idea:null,avatar:null,free:null,scene:null,face:null},plans:[]};
 let CURRENT_ANIM_PLAN = 0;
 
 const STYLES=[
+ {genre:'réaliste',name:DEFAULT_ART_STYLE,icon:'🎞️',desc:'Éclairage naturel, décors et costumes adaptés au récit',prompt:'cinematic realism, natural lighting, authentic setting and wardrobe appropriate to the story, realistic detail'},
  {genre:'action',name:'Kung-fu classique',icon:'🥋',desc:'Chorégraphie, cadres larges',prompt:'classic kung-fu movie style, 1970s martial arts film'},
  {genre:'action',name:'Action Hollywood',icon:'💥',desc:'Explosions, héros',prompt:'hollywood action blockbuster, explosions, dynamic camera'},
  {genre:'sf',name:'Cyberpunk 2077',icon:'🌆',desc:'Pluie, chrome, néons',prompt:'Cyberpunk 2077 style, neon lights, rainy night, high tech low life'},
@@ -1964,7 +1966,7 @@ async function wiPrepareVisual(item){
     if(wiSelected?.id!==item.id||wiOwner()!==item.ownerUid)return;
     wiDraft=saved?.ownerUid===item.ownerUid?saved.draft:baseline;
     const style=$('wiStyle');style.replaceChildren();
-    for(const entry of [{name:'Cinéma réaliste',prompt:'cinema'},...STYLES.map(v=>({name:v.name,prompt:v.name}))]){
+    for(const entry of [{name:DEFAULT_ART_STYLE,prompt:'cinema'},...STYLES.filter(v=>v.name!==DEFAULT_ART_STYLE).map(v=>({name:v.name,prompt:v.name}))]){
       const opt=document.createElement('option');opt.value=entry.prompt;opt.textContent=entry.name;style.append(opt);
     }
     style.value=wiDraft.style;$('wiDirection').value=wiDraft.direction||'';
@@ -2036,7 +2038,7 @@ function wiOpenFreeStudio(){
     wiSaveProduction();APP.wiSource=null;APP.plans=[];APP.bible=null;APP.cast=[];
     const d=wiFreeDraft;
     if(d){APP.style=d.style;APP.stylePrompt=d.stylePrompt;APP.genre=d.genre;APP.cast=d.cast;$('ideaInput').value=d.idea;wiSetFormat(d.format);wiSetSelect('totalDur',d.duration,d.duration+' s');wiSetSelect('planCountSelect',d.count,d.count+' plans');}
-    else{$('ideaInput').value='';APP.style='Kung-fu classique';APP.stylePrompt=null;APP.genre='Tous';wiSetFormat('Court-métrage / Fiction');wiSetSelect('totalDur',60,'60 s');wiSetSelect('planCountSelect',10,'10 plans');}
+    else{$('ideaInput').value='';APP.style=DEFAULT_ART_STYLE;APP.stylePrompt=null;APP.genre='Tous';wiSetFormat('Court-métrage / Fiction');wiSetSelect('totalDur',60,'60 s');wiSetSelect('planCountSelect',10,'10 plans');}
     castRender();renderPills();renderStyles();wiResetStudio();
   }
   switchTab('studio');
@@ -2055,7 +2057,7 @@ async function wiLaunchVisual(){
     await wiStore('readwrite',x=>x.put({id:wiVisualId('draft',item),ownerUid:item.ownerUid,draft}),'visuals');
     if(wiOwner()!==item.ownerUid||wiSelected?.id!==item.id||APP.busy||!agnesCanStart('wiEditorStatus'))return;
     wiCaptureFree();
-    const st=STYLES.find(x=>x.name===draft.style);
+    const st=STYLES.find(x=>x.name===(draft.style==='cinema'?DEFAULT_ART_STYLE:draft.style));
     APP.style=st?.name||'Cinéma réaliste';APP.stylePrompt=[st?.prompt||'cinematic realism, natural lighting, realistic detail',draft.direction].filter(Boolean).join('. ');
     APP.cast=[];castRender();renderStyles();$('ideaInput').value=draft.idea;
     wiSetFormat('TikTok / Reel');wiSetSelect('totalDur',draft.total,draft.total+' s');wiSetSelect('planCountSelect',draft.plans.length,draft.plans.length+' plans');
@@ -2126,8 +2128,8 @@ function hubRequire(statusId){
   setStatus('Connexion ANGUS requise');return false;
 }
 async function hubUniverses(idea,style){
-  const sys='Tu es directeur artistique cinéma. Propose cinq univers visuels distincts, cohérents avec le sujet et le style de départ, sans modifier l’histoire. JSON uniquement : {"universes":[{"name":"titre court","icon":"emoji","desc":"description française courte","prompt":"direction artistique visuelle précise en anglais"}]}. Chaque desc Maximum 35 mots, chaque prompt maximum 70 mots. Ne prétends pas vérifier les faits.';
-  const txt=await generateText(sys,'Sujet : '+String(idea).slice(0,4000)+'\nStyle de départ : '+String(style||'libre').slice(0,200));
+  const sys='Tu es directeur artistique cinéma. Propose cinq univers visuels réellement distincts pour le même récit, sans modifier son histoire. Respecte les lieux, les cultures, l’époque, les personnages et les costumes indiqués ou clairement déductibles du sujet. Si le cadre géographique ou culturel est indéterminé, reste ouvert et neutre : n’impose aucune région, nationalité, origine ethnique, esthétique culturelle ou stéréotype par défaut. Un style comme action, anime, kung-fu ou cyberpunk est une inspiration esthétique, pas une instruction de déplacer l’histoire vers un autre pays ou de changer l’origine des personnages. Les cinq propositions doivent se différencier par le cadrage, la lumière, la palette, les matières, le degré de réalisme ou l’ambiance, et non par des lieux ou cultures sans rapport avec le récit. N’ajoute des éléments culturels particuliers que s’ils sont pertinents pour le sujet ou explicitement demandés. JSON uniquement : {"universes":[{"name":"titre court","icon":"emoji","desc":"description française courte","prompt":"direction artistique visuelle précise en anglais"}]}. Chaque desc maximum 35 mots, chaque prompt maximum 70 mots. Ne prétends pas vérifier les faits.';
+  const txt=await generateText(sys,'Sujet : '+String(idea).slice(0,4000)+'\nStyle de départ : '+String(style===DEFAULT_ART_STYLE||!style?'libre, réalisme cinéma neutre':style).slice(0,200));
   const cleaned=cleanJSON(txt);if(!cleaned)throw Error('Réponse artistique illisible. Tu peux conserver ton style actuel.');
   const raw=JSON.parse(cleaned);
   const items=Array.isArray(raw?.universes)?raw.universes:[];
