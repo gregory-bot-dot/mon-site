@@ -3,10 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>STORYLAB & AVATAR LAB // v14.3</title>
+<title>STORYLAB & AVATAR LAB // v14.4</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module" src="./firebase-auth.js"></script>
+<script type="module" src="./ai-hub-text.js?v=1"></script>
 <style>
 :root{--bg:#f3f4f6;--card:#fff;--text:#111827;--muted:#4b5563;--primary:#0284c7;--pl:#e0f2fe;--ok:#059669;--err:#dc2626;--warn:#d97706;--border:#e5e7eb;--dark:#111827;--r:16px;--font:'Inter',sans-serif;--mono:'JetBrains Mono',monospace}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -158,12 +159,13 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 </div>
 <div class="header">
-  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.3</span></div>
+  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.4</span></div>
   <div class="badges">
     <a class="back" href="https://gregory-bot-dot.github.io/mon-ia/" style="text-decoration:none">🧠 AI HUB</a>
     <button class="back hidden" id="backBtn" onclick="goHome()">← Menu</button>
     <div class="badge" id="statusBadge"><div class="dot"></div><span>Inactif</span></div>
-    <div class="badge" id="apiBadge" onclick="openApiModal()"><div class="dot"></div><span>Clés API</span></div>
+    <div class="badge" id="apiBadge" onclick="openApiModal()"><div class="dot"></div><span>Clés Agnes</span></div>
+    <button class="badge" id="hubConnectBtn" onclick="hubToggle()"><div class="dot"></div><span>Connecter AI HUB</span></button>
     <button class="badge" id="googleAuthBtn" onclick="storylabToggleAuth()">
   <div class="dot"></div><span>Connexion Google</span>
 </button>
@@ -171,6 +173,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
 </div>
 
 <div class="container">
+  <p id="hubAuthStatus" class="cd" role="status" aria-live="polite"></p>
   <div class="home" id="home">
     <button class="home-btn" onclick="wiOpenFreeStudio()"><div class="home-ic">🎬</div><div class="home-t">Créer un film</div><div class="home-d">De l'idée aux plans</div></button>
     <button class="home-btn" onclick="switchTab('whatif')"><div class="home-ic">📥</div><div class="home-t">Importer depuis What If Lab</div><div class="home-d">Dossiers complets</div></button>
@@ -204,6 +207,8 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
     <p class="cd" id="wiEditorInfo"></p>
     <label>Direction artistique<select id="wiStyle"></select></label>
     <label>Consignes artistiques supplémentaires<textarea id="wiDirection" placeholder="Palette, lumière, références visuelles, ambiance…"></textarea></label>
+    <button class="btn sm" id="wiSuggestBtn" onclick="wiSuggestUniverses()">✨ L’IA me propose des univers</button>
+    <p class="cd" id="wiUniverseFeedback" role="status" aria-live="polite"></p><div id="wiUniverseList" class="styles-list"></div>
     <div id="wiPlanEditor"></div>
     <p class="cd" id="wiEditorStatus" role="status" aria-live="polite"></p>
     <div class="row"><button class="btn sm" onclick="wiSaveDraft()">Enregistrer les plans</button><button class="btn primary" onclick="wiLaunchVisual()">Générer les visuels</button></div>
@@ -258,6 +263,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
         <div style="font-weight:700;font-size:15px;margin-bottom:4px;color:var(--primary)">✨ Méthode recommandée</div>
         <p class="cd" style="margin-bottom:12px;color:#0369a1">Laissez l'IA inventer un univers 100% sur-mesure.</p>
         <button class="btn primary" onclick="generateUniverses()" id="genUniBtn">✨ L'IA me propose des univers</button>
+        <p id="hubUniverseFeedback" class="cd" role="status" aria-live="polite"></p>
       </div>
 
       <div id="customUniversesBox" class="hidden" style="margin-bottom:20px">
@@ -696,17 +702,13 @@ function applyImport() {
 
 async function generateUniverses(){
   const idea=$('ideaInput').value.trim();
-  if(!idea){alert('Écris d\'abord ton idée.');return}
-  if(!APP.keys.length){openApiModal();return}
+  if(!idea){$('hubUniverseFeedback').textContent='Écris d’abord ton idée.';return}
+  if(!hubRequire('hubUniverseFeedback'))return;
+  if(hubUniverseBusy)return;hubUniverseBusy=true;
   const btn=$('genUniBtn'); btn.disabled=true; btn.textContent='⏳ Analyse...';
-  setStatus('Création...');
+  setStatus('Création...');$('hubUniverseFeedback').textContent='AI HUB prépare les univers…';
   try{
-    const sys=`Directeur artistique. Analyse la description et propose 5 univers. JSON: {"summary":"...","universes":[{"name":"...","icon":"...","desc":"...","prompt":"..."}]}`;
-    const txt = await generateText(sys,`Description : ${idea}`);
-    const cleaned=cleanJSON(txt); if(!cleaned) throw new Error('Format invalide');
-    const j = JSON.parse(cleaned);
-    const unis=(j.universes||[]).slice(0,6).map(u=>({genre:'libre',name:String(u.name),icon:String(u.icon||'🎨'),desc:String(u.desc||''),prompt:String(u.prompt)}));
-    if(!unis.length) throw new Error('Aucune proposition.');
+    const unis=await hubUniverses(idea,APP.style);
     const box=$('customUniversesBox'); box.classList.remove('hidden');
     const list=$('customStylesList'); list.innerHTML='';
     unis.forEach(u=>{
@@ -721,9 +723,9 @@ async function generateUniverses(){
       };
       list.appendChild(d);
     });
-    setStatus('Prêt','green');
-  }catch(e){ alert('Erreur : '+e.message); setStatus('Erreur','red'); }
-  finally{ btn.disabled=false; btn.textContent='✨ L\'IA me propose des univers'; }
+    $('hubUniverseFeedback').textContent='Choisis une proposition. '+hubLastProvider();setStatus('Prêt','green');
+  }catch(e){$('hubUniverseFeedback').textContent=e.message;setStatus('Texte indisponible','red');}
+  finally{hubUniverseBusy=false;btn.disabled=false;btn.textContent='✨ L\'IA me propose des univers';}
 }
 
 function cleanJSON(raw){
@@ -868,8 +870,9 @@ async function agnesCall(path, payload, tries = 4) {
 }
 
 async function generateText(system,user){
-  const d=await agnesCall('/chat/completions',{model:TEXT_MODEL,messages:[{role:'system',content:system},{role:'user',content:user}],temperature:.7});
-  return d.choices[0].message.content.trim();
+  if(!window.storylabTextAI?.state().connected)throw Error('Connecte AI HUB dans le bandeau supérieur.');
+  const result=await window.storylabTextAI.complete(system,user);APP.lastTextProvider=[result.provider,result.model,result.fallback?'secours':''].filter(Boolean).join(' · ');
+  return result.text;
 }
 
 async function analyzeImage(b64){
@@ -980,7 +983,7 @@ async function regeneratePlan(n){
 }
 
 async function quickEditPlan(n){
-  if(APP.busy)return;
+  if(APP.busy||!hubRequire('readyAlert'))return;
   const p=APP.plans[n-1];
   const instruction=prompt('Que veux-tu modifier ? (ex: "Mets-lui un chapeau")');
   if(!instruction)return;
@@ -993,7 +996,7 @@ async function quickEditPlan(n){
     const url = await generateImage(promptText, '9:16', APP.seed, p.url);
     p.url = url; p.blob = await toBlob(url);
     updatePlanSlot(n); setStatus('Terminé','green');autosave();
-  }catch(e){ msgSlot($('slot-'+n),'Erreur',true); setStatus('Erreur','red'); }
+  }catch(e){if(p.url||p.clipUrl)updatePlanSlot(n);else msgSlot($('slot-'+n),'Erreur',true);$('readyAlert').textContent=e.message;setStatus('Erreur','red');}
   finally{ APP.busy=false; }
 }
 
@@ -1030,9 +1033,10 @@ function log(tag,msg){
 
 async function askJSON(sys,user,tag){
   let raw='';
-  for(let t=1;t<=4;t++){
+  for(let t=1;t<=2;t++){
+    if(APP.cancel)throw Error('Annulé');
     const prompt=t===1?user:`Corrige ce JSON. Renvoie UNIQUEMENT le JSON valide.\n\n${raw}`;
-    raw=await generateText(sys,prompt);
+    raw=await generateText(sys+' Réponds uniquement en JSON valide, sans commentaire.',prompt);
     const cleaned=cleanJSON(raw);
     if(cleaned){ try{return JSON.parse(cleaned)}catch(e){} }
   }
@@ -1049,7 +1053,8 @@ async function startProduction(preset){
   preset=(preset&&preset.plans)?preset:null;
   const idea=preset?preset.idea:$('ideaInput').value.trim();
   const cast=preset?(preset.photo?[preset.photo]:[]):APP.cast.slice();
-  if(!idea&&!cast.length){alert('Décris une idée ou ajoute une photo.');return}
+  if(!idea&&!cast.length){$('readyAlert').textContent='Décris une idée ou ajoute une photo.';return}
+  if(!preset&&!hubRequire('readyAlert'))return;
   if(!APP.keys.length){openApiModal();return}
   
   APP.busy=true;APP.cancel=false;APP.quotaBlocked=false;MASTER.token++;MASTER.playing=false;
@@ -1132,7 +1137,7 @@ async function startProduction(preset){
     await saveToHistory({type:'STORYLAB',title:((APP.bible&&APP.bible.title)||idea).substring(0,50),style:APP.stylePrompt?APP.style:APP.style,images:APP.plans.map(q=>q.blob||q.url).filter(Boolean)});
   }catch(e){
     if(e.message==='Annulé'){setStatus('Annulé','red');}
-    else{setStatus('Erreur','red');ctrl(cur,'error',e.message);alert('Erreur : '+e.message)}
+    else{setStatus('Erreur','red');ctrl(cur,'error',e.message);$('readyAlert').className='alert warn';$('readyAlert').textContent=e.message;log('ERREUR',e.message)}
   }finally{
     APP.busy=false;if(APP.wiSource&&APP.wiSource.ownerUid!==wiOwner()){APP.wiSource=null;APP.plans=[];wiResetStudio();} $('launchBtn').disabled=false;$('launchBtn').textContent=APP.wiSource?'↻ Générer les images manquantes':'🎬 Lancer la production';$('cancelBtn').classList.add('hidden');
   }
@@ -1809,7 +1814,7 @@ function wiEntry(box,title,meta,label,action){
 }
 let wiRefreshToken=0,wiImportBusy=false,wiReaderOwner=null;
 function wiOwner(){return window.storylabAuth?.getCurrentUser()?.uid||null;}
-function wiClear(){++wiRefreshToken;wiReaderOwner=null;wiSelected=null;wiDraft=null;for(const id of ['wiProjects','wiSaved','wiResults','wiRaw','wiTitle','wiMeta','wiStatus','wiActions','wiPlanEditor','wiEditorStatus'])$(id).replaceChildren();$('wiReader').classList.add('hidden');$('wiEditor').classList.add('hidden');if(APP.wiSource){APP.cancel=true;if(!APP.busy){APP.wiSource=null;APP.plans=[];wiResetStudio();}else $('tab-studio').classList.add('hidden');}}
+function wiClear(){++wiRefreshToken;wiReaderOwner=null;wiSelected=null;wiDraft=null;for(const id of ['wiProjects','wiSaved','wiResults','wiRaw','wiTitle','wiMeta','wiStatus','wiActions','wiPlanEditor','wiEditorStatus','wiUniverseFeedback','wiUniverseList'])$(id).replaceChildren();$('wiReader').classList.add('hidden');$('wiEditor').classList.add('hidden');if(APP.wiSource){APP.cancel=true;if(!APP.busy){APP.wiSource=null;APP.plans=[];wiResetStudio();}else $('tab-studio').classList.add('hidden');}}
 async function wiOpen(){
   const token=++wiRefreshToken;
   const box=$('wiProjects'),saved=$('wiSaved'),status=$('wiStatus');
@@ -1895,7 +1900,7 @@ function wiVisualId(kind,item){return kind+':'+item.id;}
 async function wiPrepareVisual(item){
   if(wiOwner()!==item.ownerUid||APP.busy){$('wiStatus').textContent='Attends la fin de la production en cours.';return;}
   wiSelected=item;$('wiEditor').classList.remove('hidden');$('wiEditorTitle').textContent=item.project.title;
-  $('wiEditorStatus').textContent='';$('wiPlanEditor').replaceChildren();$('wiEditorInfo').textContent='';
+  $('wiEditorStatus').textContent='';$('wiPlanEditor').replaceChildren();$('wiEditorInfo').textContent='';$('wiUniverseFeedback').textContent='';$('wiUniverseList').replaceChildren();
   try{
     const baseline=wiNormalizeVisual(item.project);
     await wiSaveQueue;
@@ -2033,6 +2038,61 @@ async function retryFailed(){
     const missing=APP.plans.filter(p=>!p.url&&!p.clipUrl).length;
     setStatus(missing?'Incomplet : '+missing+' plan(s)':'Terminé',missing?'red':'green');showMaster();autosave();
   }finally{APP.busy=false;$('cancelBtn').classList.add('hidden');$('launchBtn').disabled=false;}
+}
+
+
+/* AI HUB : texte uniquement, routage gratuit configuré dans AI HUB. */
+let hubUniverseBusy=false;
+function hubLastProvider(){return APP.lastTextProvider?'IA utilisée : '+APP.lastTextProvider:'';}
+function hubRefresh(){
+  const btn=$('hubConnectBtn'),status=$('hubAuthStatus'),st=window.storylabTextAI?.state();
+  if(!btn||!status||!st)return;
+  btn.disabled=!st.ready||st.connecting;
+  btn.querySelector('.dot').className='dot '+(st.connected?'green':st.error?'red':'');
+  btn.querySelector('span').textContent=st.connecting?'Connexion AI HUB…':st.connected?'Déconnecter AI HUB':st.hasHubUser?'Changer de compte AI HUB':'Connecter AI HUB';
+  status.textContent=st.error||(!wiOwner()?'':st.connected?'Texte : AI HUB connecté · Images : Agnes.':st.hasHubUser?'Le compte AI HUB doit être le même que celui de Storylab.':'Connecte AI HUB pour les idées et univers artistiques. Les images restent sur Agnes.');
+}
+window.addEventListener('storylab-aihub-state',hubRefresh);
+window.addEventListener('storylab-auth-state',hubRefresh);
+document.addEventListener('DOMContentLoaded',hubRefresh);
+async function hubToggle(){
+  try{if(!window.storylabTextAI)throw Error('AI HUB se charge.');await window.storylabTextAI.toggle();}
+  catch(e){$('hubAuthStatus').textContent=e.message;}
+}
+function hubRequire(statusId){
+  if(window.storylabTextAI?.state().connected)return true;
+  const node=$(statusId);if(node)node.textContent='Connecte AI HUB avec le bouton du bandeau supérieur (même compte Google). Aucun appel Agnes.';
+  setStatus('Connexion AI HUB requise');return false;
+}
+async function hubUniverses(idea,style){
+  const sys='Tu es directeur artistique cinéma. Propose cinq univers visuels distincts, cohérents avec le sujet et le style de départ, sans modifier l’histoire. JSON uniquement : {"universes":[{"name":"titre court","icon":"emoji","desc":"description française courte","prompt":"direction artistique visuelle précise en anglais"}]}. Chaque desc Maximum 35 mots, chaque prompt maximum 70 mots. Ne prétends pas vérifier les faits.';
+  const txt=await generateText(sys,'Sujet : '+String(idea).slice(0,4000)+'\nStyle de départ : '+String(style||'libre').slice(0,200));
+  const cleaned=cleanJSON(txt);if(!cleaned)throw Error('Réponse artistique illisible. Tu peux conserver ton style actuel.');
+  const raw=JSON.parse(cleaned);
+  const items=Array.isArray(raw?.universes)?raw.universes:[];
+  const choices=items.filter(u=>typeof u?.name==='string'&&typeof u?.desc==='string'&&typeof u?.prompt==='string'&&u.name.trim()&&u.prompt.trim()).slice(0,5).map(u=>({genre:'libre',name:u.name.slice(0,120),icon:typeof u.icon==='string'?u.icon.slice(0,12):'🎨',desc:u.desc.slice(0,400),prompt:u.prompt.slice(0,1000)}));
+  if(!choices.length)throw Error('AI HUB n’a pas proposé d’univers exploitable. Ton style est conservé.');
+  return choices;
+}
+async function wiSuggestUniverses(){
+  const status=$('wiUniverseFeedback'),box=$('wiUniverseList'),btn=$('wiSuggestBtn');
+  if(!wiDraft||!wiSelected){status.textContent='Ouvre d’abord un storyboard.';return;}
+  if(hubUniverseBusy||!hubRequire('wiUniverseFeedback'))return;
+  const item=wiSelected.id,owner=wiOwner();hubUniverseBusy=true;btn.disabled=true;status.textContent='AI HUB prépare les univers…';
+  try{
+    const options=await hubUniverses(wiDraft.title+' — '+wiDraft.idea,$('wiStyle').selectedOptions[0]?.textContent||'');
+    if(wiSelected?.id!==item||wiOwner()!==owner)return;
+    box.replaceChildren();
+    for(const choice of options){
+      const option=document.createElement('button');option.type='button';option.className='style-item';option.style.textAlign='left';
+      const name=document.createElement('b');name.textContent=choice.icon+' '+choice.name;
+      const desc=document.createElement('span');desc.className='cd';desc.textContent=choice.desc;option.append(name,desc);
+      option.onclick=()=>{if(wiSelected?.id!==item||wiOwner()!==owner)return;const field=$('wiDirection');field.value=[field.value.trim(),choice.prompt].filter(Boolean).join('\n');status.textContent='Univers ajouté aux consignes : '+choice.name;};
+      box.append(option);
+    }
+    status.textContent='Choisis un univers ou conserve ton style. '+hubLastProvider();
+  }catch(e){if(wiSelected?.id===item&&wiOwner()===owner)status.textContent=e.message;}
+  finally{hubUniverseBusy=false;btn.disabled=false;}
 }
 
 </script>
