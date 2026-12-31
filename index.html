@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>STORYLAB & AVATAR LAB // v14.5.2</title>
+<title>STORYLAB & AVATAR LAB // v14.5.3</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module" src="./firebase-auth.js"></script>
@@ -159,7 +159,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 </div>
 <div class="header">
-  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.5.2</span></div>
+  <div class="header-title">STORYLAB & AVATAR LAB <span>// v14.5.3</span></div>
   <div class="badges">
     <a class="back" href="https://gregory-bot-dot.github.io/ANGUS/" style="text-decoration:none">🧠 ANGUS</a>
     <button class="back hidden" id="backBtn" onclick="goHome()">← Menu</button>
@@ -922,6 +922,7 @@ async function agnesCall(path, payload, tries = 4, kind = '') {
     throw new Error(message + details + retry);
   }
 
+  if(path==='/images/generations'&&Array.isArray(data?.data)&&(data.data[0]?.url||data.data[0]?.b64_json))agnesRecordImageSuccess();
   return data;
 }
 
@@ -2172,7 +2173,13 @@ function agnesRetrySeconds(value,now=Date.now()){
   const t=Date.parse(String(value));return Number.isFinite(t)?Math.max(0,Math.ceil((t-now)/1000)):0;
 }
 function agnesFormatWait(seconds){const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;return (h?h+' h ':'')+(m?m+' min ':'')+s+' s';}
-function agnesPauseMessage(){return 'Agnes temporairement limité. Reprise possible dans '+agnesFormatWait(agnesRemaining())+'. Les plans enregistrés restent disponibles.';}
+function agnesPauseMessage(){return 'Agnes temporairement limité. Délai annoncé restant : '+agnesFormatWait(agnesRemaining())+'. Les plans enregistrés restent disponibles.';}
+function agnesRecordImageSuccess(){
+  if(agnesRemaining()>0)return;
+  agnesPauseUntil=0;agnesHadPause=false;
+  try{localStorage.removeItem(AGNES_PAUSE_KEY);}catch(e){}
+  agnesRefreshCooldown();
+}
 function agnesRecordCooldown(...values){
   const now=Date.now(),seconds=Math.max(30,...values.map(v=>agnesRetrySeconds(v,now)));
   agnesPauseUntil=Math.max(agnesPauseUntil,agnesStoredUntil(),now+seconds*1000);
@@ -2190,11 +2197,11 @@ function agnesRefreshCooldown(){
   const el=$('agnesCooldownNotice');if(!el)return;
   const remaining=agnesRemaining();
   if(remaining>0){agnesHadPause=true;el.classList.remove('hidden');el.textContent=agnesPauseMessage();return;}
-  if(agnesHadPause){el.classList.remove('hidden');el.textContent='Délai Agnes écoulé. Tu peux reprendre les images manquantes manuellement.';}
+  if(agnesHadPause||agnesStoredUntil()>0){el.classList.remove('hidden');el.textContent='Délai annoncé par Agnes écoulé. La disponibilité reste à confirmer par une image. Tu peux reprendre manuellement les plans manquants ; aucune relance automatique.';}
   else el.classList.add('hidden');
 }
 document.addEventListener('DOMContentLoaded',()=>{agnesRefreshCooldown();setInterval(agnesRefreshCooldown,1000);});
-window.addEventListener('storage',e=>{if(e.key===AGNES_PAUSE_KEY)agnesRefreshCooldown();});
+window.addEventListener('storage',e=>{if(e.key===AGNES_PAUSE_KEY){if(e.newValue===null&&agnesRemaining()<=0){agnesPauseUntil=0;agnesHadPause=false;}agnesRefreshCooldown();}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)agnesRefreshCooldown();});
 
 </script>
