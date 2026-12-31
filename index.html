@@ -355,7 +355,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 
   <!-- ================= AVATAR & FUSION ================= -->
-  <div id="tab-avatar" class="hidden">
+  <div id="tab-avatar" class="hidden"><div class="card"><div class="card-header"><div class="step-num">●</div><div><div class="step-title">Avatar Live — prototype</div><div class="step-sub">Animation faciale locale</div></div></div><p>Anime un portrait, un personnage 2D ou importe un modèle VRM 3D. Enregistre le rendu et ta voix localement (prototype à tester).</p><div class="row"><button class="btn primary" onclick="window.open('./avatar-live.html','_blank','noopener')">Ouvrir Avatar Live</button></div></div>
     <div class="card">
       <div class="card-header"><div class="step-num">1</div><div><div class="step-title">Avatar ultra-réaliste</div></div></div>
       <div class="upload-row">
@@ -374,7 +374,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
       <div class="row"><button class="btn primary" id="avatarBtn" onclick="generateAvatar()">👤 Générer (x2)</button></div>
     </div>
     <div class="card hidden" id="avatarResultCard">
-      <div class="avatar-grid"><div class="slot av-slot" id="av-slot-1">1</div><div class="slot av-slot" id="av-slot-2">2</div></div>
+      <div class="avatar-grid"><div class="slot av-slot" id="av-slot-1">1</div><div class="slot av-slot" id="av-slot-2">2</div></div><p class="cd" role="status" id="avatarLiveFeedback">Utilise le bouton micro sur un portrait pour l’animer en direct.</p>
     </div>
 
     <div class="card">
@@ -1854,6 +1854,36 @@ async function animateAll() {
 }
 
 /* AVATAR & FUSION */
+/* One-time, same-origin portrait handoff. No photo in URL, no permanent storage. */
+function avatarLiveFromPortrait(blobSource){
+  const owner=window.storylabAuth?.getCurrentUser()?.uid;if(!owner)return;
+  const message=$('avatarLiveFeedback');
+  const notify=t=>{if(message)message.textContent=t;};
+  const token=crypto.randomUUID(),origin=location.origin;
+  let child,timer;
+  const cleanup=()=>{clearTimeout(timer);window.removeEventListener('message',onReady)};
+  const onReady=async event=>{
+    if(event.origin!==origin||event.source!==child||event.data?.type!=='storylab-live-ready'||event.data.token!==token)return;
+    cleanup();
+    try{
+      const blob=await blobSource();
+      if(window.storylabAuth?.getCurrentUser()?.uid!==owner)throw Error('Compte modifié.');
+      if(!(blob instanceof Blob)||!['image/jpeg','image/png','image/webp'].includes(blob.type)||!blob.size||blob.size>15*1024*1024)throw Error('Portrait non accessible localement. Télécharge-le puis importe-le dans Avatar Live.');
+      child.postMessage({type:'storylab-live-portrait',token,blob},origin);
+      notify('Portrait transmis à Avatar Live pour analyse locale.');
+    }catch(e){notify(e.message);}
+  };
+  window.addEventListener('message',onReady);
+  child=window.open('./avatar-live.html#portrait='+encodeURIComponent(token),'_blank');
+  if(!child){cleanup();notify('Fenêtre bloquée. Ouvre Avatar Live depuis le menu puis importe ton portrait.');return;}
+  timer=setTimeout(()=>{cleanup();notify('Transfert non confirmé. Importe le portrait manuellement dans Avatar Live.')},30000);
+}
+async function avatarLiveLocalBlob(blob,url){
+  if(blob instanceof Blob)return blob;
+  if(typeof url==='string'&&/^data:image\/(jpeg|png|webp);/i.test(url))return (await fetch(url)).blob();
+  throw Error('Image non disponible localement. Télécharge-la puis importe-la dans Avatar Live.');
+}
+
 async function generateAvatar(){
   if(!agnesCanStart())return;
   const txt=$('avatarPrompt').value.trim(),photo=APP.photos.avatar;
@@ -1875,7 +1905,7 @@ async function generateAvatar(){
       const slot=$('av-slot-'+(i+1));slot.innerHTML='';
       const act=document.createElement('div');act.className='slot-actions';
       const b=document.createElement('button');b.className='action-btn';b.textContent='⬇️';b.onclick=()=>downloadImage(u,`avatar_${i+1}.jpg`,blobs[i]);
-      act.append(b);
+      const live=document.createElement('button');live.type='button';live.className='action-btn free';live.textContent='🎙️';live.title='Animer ce portrait en direct';live.setAttribute('aria-label','Animer ce portrait en direct');live.onclick=()=>avatarLiveFromPortrait(()=>avatarLiveLocalBlob(blobs[i],u));act.append(b,live);
       const im=document.createElement('img');im.src=u;im.alt='Avatar '+(i+1);slot.append(act,im);
     });
     await saveToHistory({type:'AVATAR',title:photo?'Avatar (photo)':txt.substring(0,30),style:'Avatar',images:blobs.map((b,i)=>b||urls[i])});
