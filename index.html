@@ -86,7 +86,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
 .slot img,.slot video{width:100%;height:100%;object-fit:cover;display:block}
 .slot-actions{position:absolute;top:8px;right:8px;display:flex;gap:4px;z-index:10;flex-wrap:wrap;justify-content:flex-end;max-width:80%}
 .action-btn{background:rgba(255,255,255,.95);border:0;border-radius:50%;width:36px;height:36px;font-size:14px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center}
-.action-btn.free{border:2px solid var(--ok)}
+.action-btn.free{border:2px solid var(--ok)}.avatar-live-action{position:absolute;bottom:8px;left:8px;right:8px;z-index:11;background:#1a73e8;color:#fff;border:0;border-radius:10px;padding:10px 4px;min-height:44px;font:600 13px system-ui;cursor:pointer}.avatar-library-tile{min-width:0}.avatar-library-tile img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:var(--border);display:block}.avatar-library-tile .btn{width:100%;margin-top:5px}.avatar-library-tile .cd{overflow-wrap:anywhere}
 .action-btn.paid{border:2px solid var(--warn)}
 .plan-label{position:absolute;bottom:0;left:0;right:0;background:rgba(255,255,255,.9);padding:6px;font-size:11px;font-weight:600}
 .slot-msg{font-size:12px;color:var(--muted);padding:10px;text-align:center;font-weight:400}.slot-msg.err{color:var(--err)}
@@ -355,7 +355,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 
   <!-- ================= AVATAR & FUSION ================= -->
-  <div id="tab-avatar" class="hidden"><div class="card"><div class="card-header"><div class="step-num">●</div><div><div class="step-title">Avatar Live — prototype</div><div class="step-sub">Animation faciale locale</div></div></div><p>Anime un portrait, un personnage 2D ou importe un modèle VRM 3D. Enregistre le rendu et ta voix localement (prototype à tester).</p><div class="row"><button class="btn primary" onclick="window.open('./avatar-live.html','_blank','noopener')">Ouvrir Avatar Live</button></div></div>
+  <div id="tab-avatar" class="hidden"><div class="card"><div class="card-header"><div class="step-num">●</div><div><div class="step-title">Avatar Live</div><div class="step-sub">Animation faciale locale</div></div></div><p>Anime un avatar généré en direct avec ta caméra et ta voix. Un portrait reste une image 2D (animation expérimentale) ; un modèle VRM 3D offre des expressions plus naturelles.</p><div class="row"><button class="btn primary" onclick="window.open('./avatar-live.html?v=0.7','_blank','noopener')">Ouvrir Avatar Live</button></div></div>
     <div class="card">
       <div class="card-header"><div class="step-num">1</div><div><div class="step-title">Avatar ultra-réaliste</div></div></div>
       <div class="upload-row">
@@ -374,9 +374,14 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
       <div class="row"><button class="btn primary" id="avatarBtn" onclick="generateAvatar()">👤 Générer (x2)</button></div>
     </div>
     <div class="card hidden" id="avatarResultCard">
-      <div class="avatar-grid"><div class="slot av-slot" id="av-slot-1">1</div><div class="slot av-slot" id="av-slot-2">2</div></div><p class="cd" role="status" id="avatarLiveFeedback">Utilise le bouton micro sur un portrait pour l’animer en direct.</p>
+      <div class="avatar-grid"><div class="slot av-slot" id="av-slot-1">1</div><div class="slot av-slot" id="av-slot-2">2</div></div><p class="cd" role="status" id="avatarLiveFeedback">Choisis « Animer en direct » sur l’un des avatars.</p>
     </div>
 
+    <div class="card">
+      <div class="card-header"><div><div class="step-title">Mes avatars enregistrés</div><div class="step-sub">Galerie locale de ton compte</div></div></div>
+      <p class="cd" role="status" id="avatarLibraryStatus">Les avatars enregistrés apparaissent ici.</p><div id="avatarLibraryList" class="avatar-grid"></div>
+      <div class="row"><button class="btn sm" onclick="loadAvatarLibrary()">Actualiser</button></div>
+    </div>
     <div class="card">
       <div class="card-header"><div class="step-num">2</div><div><div class="step-title">Fusion de visage</div></div></div>
       <div class="upload-row">
@@ -427,7 +432,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
     <div class="card">
       <div class="card-header"><div class="step-title">Galerie des créations</div></div>
       <button class="btn danger sm" onclick="clearHistory()" style="margin-bottom:16px">🗑️ Effacer la galerie</button>
-      <div id="historyList"></div>
+      <p class="cd" id="historyAvatarStatus" role="status"></p><div id="historyList"></div>
     </div>
   </div>
 </div>
@@ -596,7 +601,7 @@ window.addEventListener('storylab-auth-state', event => {
   storylabUpdateAuthButton(authenticated, email);
 
   if (!authenticated) {
-    wiClear();++historyLoadToken;$('historyProjects').replaceChildren();$('historyList').replaceChildren();
+    wiClear();++historyLoadToken;$('historyProjects').replaceChildren();$('historyList').replaceChildren();clearAvatarLibrary();$('avatarResultCard').classList.add('hidden');$('av-slot-1').replaceChildren();$('av-slot-2').replaceChildren();
     if(APP.projectOwner&&!APP.wiSource){if(APP.busy)APP.cancel=true;else if(!REC){APP.projectId=null;APP.projectOwner=null;APP.reopenedProject=false;APP.plans=[];APP.bible=null;APP.cast=[];APP.refPhoto=null;wiResetStudio();}}
     if (gate) gate.hidden = false;
     window.storylabInitialized = false;
@@ -606,6 +611,7 @@ window.addEventListener('storylab-auth-state', event => {
   if(wiReaderOwner&&wiReaderOwner!==wiOwner())wiClear();
   if(!$('tab-whatif').classList.contains('hidden'))wiOpen();
   if(!$('tab-history').classList.contains('hidden'))loadHistoryUI();
+  if(!$('tab-avatar').classList.contains('hidden'))loadAvatarLibrary();
 
   // Déverrouiller immédiatement après confirmation Firebase
   if (gate) gate.hidden = true;
@@ -646,6 +652,7 @@ function switchTab(id){
     if(el) el.classList.toggle('hidden',t!==id);
   });
   if(id==='history')loadHistoryUI();
+  if(id==='avatar')loadAvatarLibrary();
   if(id==='whatif')wiOpen();
   window.scrollTo(0,0);
 }
@@ -1854,38 +1861,72 @@ async function animateAll() {
 }
 
 /* AVATAR & FUSION */
-/* One-time, same-origin portrait handoff. No photo in URL, no permanent storage. */
-function avatarLiveFromPortrait(blobSource){
-  const owner=window.storylabAuth?.getCurrentUser()?.uid;if(!owner)return;
-  const message=$('avatarLiveFeedback');
-  const notify=t=>{if(message)message.textContent=t;};
+/* A short-lived same-origin transfer; nothing private in the URL or in persistent storage. */
+function avatarLiveFromPortrait(blobSource,statusId='avatarLiveFeedback',expectedOwner=wiOwner()){
+  const owner=wiOwner(),message=$(statusId);
+  const notify=t=>{if(message&&wiOwner()===owner)message.textContent=t;};
+  if(!owner||owner!==expectedOwner){notify('Reconnecte-toi pour utiliser cet avatar.');return;}
   const token=crypto.randomUUID(),origin=location.origin;
-  let child,timer;
-  const cleanup=()=>{clearTimeout(timer);window.removeEventListener('message',onReady)};
-  const onReady=async event=>{
-    if(event.origin!==origin||event.source!==child||event.data?.type!=='storylab-live-ready'||event.data.token!==token)return;
-    cleanup();
+  let child,timer,phase='waiting';
+  const cleanup=()=>{clearTimeout(timer);window.removeEventListener('message',onMessage)};
+  const onMessage=async event=>{
+    if(event.origin!==origin||event.source!==child||event.data?.token!==token)return;
+    if(event.data.type==='storylab-live-received'&&phase==='sent'){cleanup();notify('Portrait reçu dans Avatar Live. Active la caméra et le micro.');return;}
+    if(event.data.type!=='storylab-live-ready'||phase!=='waiting')return;
+    phase='reading';
     try{
       const blob=await blobSource();
-      if(window.storylabAuth?.getCurrentUser()?.uid!==owner)throw Error('Compte modifié.');
-      if(!(blob instanceof Blob)||!['image/jpeg','image/png','image/webp'].includes(blob.type)||!blob.size||blob.size>15*1024*1024)throw Error('Portrait non accessible localement. Télécharge-le puis importe-le dans Avatar Live.');
-      child.postMessage({type:'storylab-live-portrait',token,blob},origin);
-      notify('Portrait transmis à Avatar Live pour analyse locale.');
-    }catch(e){notify(e.message);}
+      if(phase==='expired')return;
+      if(wiOwner()!==owner)throw Error('Compte modifié.');
+      if(!(blob instanceof Blob)||!['image/jpeg','image/png','image/webp'].includes(blob.type)||!blob.size||blob.size>15*1024*1024)throw Error('Portrait non accessible ou format non pris en charge. Télécharge-le puis importe-le dans Avatar Live.');
+      phase='sent';child.postMessage({type:'storylab-live-portrait',token,blob},origin);
+      notify('Envoi du portrait en cours…');
+    }catch(e){if(phase!=='expired'){cleanup();notify(e.message);}}
   };
-  window.addEventListener('message',onReady);
-  child=window.open('./avatar-live.html#portrait='+encodeURIComponent(token),'_blank');
+  window.addEventListener('message',onMessage);
+  child=window.open('./avatar-live.html?v=0.7#portrait='+encodeURIComponent(token),'_blank');
   if(!child){cleanup();notify('Fenêtre bloquée. Ouvre Avatar Live depuis le menu puis importe ton portrait.');return;}
-  timer=setTimeout(()=>{cleanup();notify('Transfert non confirmé. Importe le portrait manuellement dans Avatar Live.')},30000);
+  notify('Ouverture d’Avatar Live…');
+  timer=setTimeout(()=>{phase='expired';cleanup();notify('Transfert non confirmé. Importe le portrait manuellement dans Avatar Live.')},60000);
 }
 async function avatarLiveLocalBlob(blob,url){
   if(blob instanceof Blob)return blob;
-  if(typeof url==='string'&&/^data:image\/(jpeg|png|webp);/i.test(url))return (await fetch(url)).blob();
+  if(historyPackedMedia(blob,'image'))return historyReadMedia(blob,'image');
+  if(typeof url==='string'&&(/^data:image\/(jpeg|png|webp);/i.test(url)||/^https:\/\//i.test(url))){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
+    try{const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});if(response.ok)return await response.blob();}
+    catch{}finally{clearTimeout(timer);}
+  }
   throw Error('Image non disponible localement. Télécharge-la puis importe-la dans Avatar Live.');
+}
+let avatarLibraryToken=0,avatarLibraryUrls=[];
+function clearAvatarLibrary(){++avatarLibraryToken;for(const url of avatarLibraryUrls)URL.revokeObjectURL(url);avatarLibraryUrls=[];$('avatarLibraryList').replaceChildren();$('avatarLibraryStatus').textContent='Les avatars enregistrés apparaissent ici.';}
+async function loadAvatarLibrary(){
+  clearAvatarLibrary();const token=avatarLibraryToken,owner=wiOwner(),box=$('avatarLibraryList'),status=$('avatarLibraryStatus');
+  if(!owner){status.textContent='Connecte-toi pour retrouver tes avatars.';return;}
+  status.textContent='Recherche des avatars…';
+  try{
+    const records=(await idbRun('readonly',store=>store.getAll())).filter(it=>it.ownerUid===owner&&it.type==='AVATAR').sort((a,b)=>b.id-a.id);
+    if(token!==avatarLibraryToken||wiOwner()!==owner)return;
+    let count=0;
+    for(const entry of records)for(const [i,src] of (entry.images||[]).entries()){
+      if(token!==avatarLibraryToken||wiOwner()!==owner)return;
+      const tile=document.createElement('div');tile.className='avatar-library-tile';
+      const img=document.createElement('img');img.alt='Avatar enregistré '+(i+1);img.loading='lazy';img.referrerPolicy='no-referrer';
+      const label=document.createElement('div');label.className='cd';label.textContent=(entry.title||'Avatar')+' · '+(i+1);
+      const button=wiButton('🎙️ Animer en direct',()=>avatarLiveFromPortrait(()=>avatarLiveLocalBlob(typeof src==='string'?null:src,typeof src==='string'?src:null),'avatarLibraryStatus',owner));button.className='btn primary sm';
+      const source=typeof src==='string'?historyDurableUrl(src,'image'):null;
+      try{if(source){img.src=source;}else{const blob=await historyReadMedia(src,'image');if(token!==avatarLibraryToken||wiOwner()!==owner)return;const url=URL.createObjectURL(blob);avatarLibraryUrls.push(url);img.src=url;}}catch{img.alt='Image indisponible';button.disabled=true;}
+      img.onerror=()=>{img.alt='Image indisponible';};
+      tile.append(img,label,button);box.append(tile);count++;
+    }
+    status.textContent=count?count+' avatar(s) enregistré(s) sur cet appareil.':'Aucun avatar enregistré pour ce compte sur cet appareil.';
+  }catch{if(token===avatarLibraryToken&&wiOwner()===owner)status.textContent='Lecture des avatars impossible. Réessaie ou importe ton portrait.';}
 }
 
 async function generateAvatar(){
   if(!agnesCanStart())return;
+  const owner=wiOwner();if(!owner)return;
   const txt=$('avatarPrompt').value.trim(),photo=APP.photos.avatar;
   if(!txt&&!photo){alert('Décris ou importe un portrait.');return}
   if(!APP.keys.length){openApiModal();return}
@@ -1901,14 +1942,16 @@ async function generateAvatar(){
     const s=Math.floor(Math.random()*998);
     const first=await generateImage(full,ratio,s,photo);await sleep(3500);const second=await generateImage(full,ratio,s+1,photo);const urls=[first,second];
     const blobs=await Promise.all(urls.map(toBlob));
+    if(wiOwner()!==owner)return;
     urls.forEach((u,i)=>{
       const slot=$('av-slot-'+(i+1));slot.innerHTML='';
       const act=document.createElement('div');act.className='slot-actions';
       const b=document.createElement('button');b.className='action-btn';b.textContent='⬇️';b.onclick=()=>downloadImage(u,`avatar_${i+1}.jpg`,blobs[i]);
-      const live=document.createElement('button');live.type='button';live.className='action-btn free';live.textContent='🎙️';live.title='Animer ce portrait en direct';live.setAttribute('aria-label','Animer ce portrait en direct');live.onclick=()=>avatarLiveFromPortrait(()=>avatarLiveLocalBlob(blobs[i],u));act.append(b,live);
-      const im=document.createElement('img');im.src=u;im.alt='Avatar '+(i+1);slot.append(act,im);
+      const live=document.createElement('button');live.type='button';live.className='avatar-live-action';live.textContent='🎙️ Animer en direct';live.onclick=()=>avatarLiveFromPortrait(()=>avatarLiveLocalBlob(blobs[i],u),'avatarLiveFeedback',owner);act.append(b);
+      const im=document.createElement('img');im.src=u;im.alt='Avatar '+(i+1);slot.append(act,im,live);
     });
-    await saveToHistory({type:'AVATAR',title:photo?'Avatar (photo)':txt.substring(0,30),style:'Avatar',images:blobs.map((b,i)=>b||urls[i])});
+    await saveToHistory({type:'AVATAR',title:photo?'Avatar (photo)':txt.substring(0,30),style:'Avatar',images:blobs.map((b,i)=>b||urls[i]),ownerUid:owner});
+    if(wiOwner()===owner)loadAvatarLibrary();
   }catch(e){alert('Erreur : '+e.message);msgSlot($('av-slot-1'),'Erreur',true);$('av-slot-2').innerHTML=''}
   finally{btn.disabled=false;btn.textContent="👤 Générer (x2)"}
 }
@@ -2144,7 +2187,8 @@ async function loadHistoryUI(){
     else{const note=document.createElement('div');note.className='cd';note.textContent='Ancienne galerie : images uniquement. Les projets complets sont listés ci-dessus.';card.appendChild(note);}
     const th=document.createElement('div');th.className='thumbs';
     (it.images||[]).forEach(src=>{
-      const im=document.createElement('img');im.alt='Image de la galerie';th.appendChild(im);
+      const im=document.createElement('img');im.alt='Image de la galerie';
+      if(it.type==='AVATAR'&&it.ownerUid===owner){const tile=document.createElement('div');tile.className='avatar-library-tile';tile.style.minWidth='128px';const button=wiButton('🎙️ Animer',()=>avatarLiveFromPortrait(()=>avatarLiveLocalBlob(typeof src==='string'?null:src,typeof src==='string'?src:null),'historyAvatarStatus',owner));tile.append(im,button);th.append(tile);}else th.appendChild(im);
       (async()=>{try{const u=typeof src==='string'?src:URL.createObjectURL(await historyReadMedia(src,'image'));im.src=u;im.onclick=()=>window.open(u,'_blank');}catch{im.alt='Image indisponible';}})();
     });
     card.appendChild(th);list.appendChild(card);
