@@ -86,6 +86,7 @@ export default {
           status: "success",
           service: "STORYLAB API",
           version: "v1",
+          agnesDiagnostics: "v1",
           environment: env.ENVIRONMENT ?? "development",
         },
         { headers: HEADERS }
