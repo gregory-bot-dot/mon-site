@@ -355,14 +355,14 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 
   <!-- ================= AVATAR & FUSION ================= -->
-  <div id="tab-avatar" class="hidden"><div class="card"><div class="card-header"><div class="step-num">●</div><div><div class="step-title">Avatar Live</div><div class="step-sub">Animation faciale locale</div></div></div><p>Anime un avatar généré en direct avec ta caméra et ta voix. Un portrait reste une image 2D (animation expérimentale) ; un modèle VRM 3D offre des expressions plus naturelles.</p><div class="row"><button class="btn primary" onclick="window.open('./avatar-live.html?v=0.7','_blank','noopener')">Ouvrir Avatar Live</button></div></div>
+  <div id="tab-avatar" class="hidden"><div class="card"><div class="card-header"><div class="step-num">●</div><div><div class="step-title">Avatar Live</div><div class="step-sub">Animation faciale locale</div></div></div><p>Crée ton personnage ci-dessous, puis choisis « Animer en direct » pour l’incarner avec ta caméra et ta voix. Le portrait expressif est animé localement en 2D ; un modèle VRM articulé reste nécessaire pour la 3D.</p><div class="row"><button class="btn primary" onclick="window.open('./avatar-live.html?v=1.0','_blank','noopener')">Ouvrir Avatar Live</button></div></div>
     <div class="card">
       <div class="card-header"><div class="step-num">1</div><div><div class="step-title">Avatar ultra-réaliste</div></div></div>
       <div class="upload-row">
         <label class="upload-btn">📷 Importer un portrait<input type="file" accept="image/*" data-target="avatar"></label>
         <img id="avatarPhotoPreview" class="photo-preview" alt="">
       </div>
-      <textarea id="avatarPrompt" placeholder="Style ou tenue..."></textarea>
+      <textarea id="avatarPrompt" placeholder="Décris ton personnage : visage, cheveux, tenue, style…"></textarea><label style="display:flex;align-items:center;gap:8px;margin:10px 0;font-size:13px"><input id="avatarLiveReady" type="checkbox" checked style="width:auto"> Optimiser le portrait pour Avatar Live</label><p class="cd">Un seul visage de face, yeux visibles, bouche au repos et cadrage rapproché : cela facilite l’animation. Tu peux aussi garder le mode de création libre.</p>
       <div class="row">
         <select id="avatarStyle">
           <option value="ultra-realistic photograph, 8k, highly detailed skin texture, cinematic lighting, shot on 85mm lens">📸 Ultra réaliste</option>
@@ -1884,7 +1884,7 @@ function avatarLiveFromPortrait(blobSource,statusId='avatarLiveFeedback',expecte
     }catch(e){if(phase!=='expired'){cleanup();notify(e.message);}}
   };
   window.addEventListener('message',onMessage);
-  child=window.open('./avatar-live.html?v=0.7#portrait='+encodeURIComponent(token),'_blank');
+  child=window.open('./avatar-live.html?v=1.0#portrait='+encodeURIComponent(token),'_blank');
   if(!child){cleanup();notify('Fenêtre bloquée. Ouvre Avatar Live depuis le menu puis importe ton portrait.');return;}
   notify('Ouverture d’Avatar Live…');
   timer=setTimeout(()=>{phase='expired';cleanup();notify('Transfert non confirmé. Importe le portrait manuellement dans Avatar Live.')},60000);
@@ -1931,13 +1931,14 @@ async function generateAvatar(){
   if(!txt&&!photo){alert('Décris ou importe un portrait.');return}
   if(!APP.keys.length){openApiModal();return}
   const btn=$('avatarBtn');btn.disabled=true;btn.textContent='⏳ Génération…';
-  const style=$('avatarStyle').value,ratio=$('avatarRatio').value;
+  const style=$('avatarStyle').value,ratio=$('avatarRatio').value,liveReady=$('avatarLiveReady').checked;
   $('avatarResultCard').classList.remove('hidden');
   msgSlot($('av-slot-1'),'⏳');msgSlot($('av-slot-2'),'⏳');
   try{
     let full;
     if(photo){btn.textContent='⏳ Analyse…';const d=await analyzeImage(photo);full=`${style}. Exact character: [${d}]. ${txt}.`}
     else full=`${style}. Subject: ${txt}. Highly detailed.`;
+    if(liveReady)full+=' Single character only, straight-on symmetrical head-and-shoulders portrait, head upright, eyes open looking directly at camera, relaxed gently closed lips, entire eyebrows and chin visible, no object or hands covering face, hair away from eyes, close framing with face large in the image, soft even lighting. Preserve the requested identity, outfit and art style.';
     btn.textContent='⏳ Génération…';
     const s=Math.floor(Math.random()*998);
     const first=await generateImage(full,ratio,s,photo);await sleep(3500);const second=await generateImage(full,ratio,s+1,photo);const urls=[first,second];
