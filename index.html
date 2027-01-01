@@ -355,7 +355,7 @@ textarea{min-height:110px;resize:vertical;font-size:16px}
   </div>
 
   <!-- ================= AVATAR & FUSION ================= -->
-  <div id="tab-avatar" class="hidden"><div class="card"><div class="card-header"><div class="step-num">●</div><div><div class="step-title">Avatar Live</div><div class="step-sub">Animation faciale locale</div></div></div><p>Crée ton personnage ci-dessous, puis choisis « Animer en direct » pour l’incarner avec ta caméra et ta voix. Le portrait expressif est animé localement en 2D ; un modèle VRM articulé reste nécessaire pour la 3D.</p><div class="row"><button class="btn primary" onclick="window.open('./avatar-live.html?v=1.0','_blank','noopener')">Ouvrir Avatar Live</button></div></div>
+  <div id="tab-avatar" class="hidden"><div class="card"><div class="card-header"><div class="step-num">●</div><div><div class="step-title">Avatar Live</div><div class="step-sub">Animation faciale locale</div></div></div><p>Crée ton personnage ci-dessous, puis choisis « Animer en direct » pour l’incarner avec ta caméra et ta voix. Le portrait expressif est animé localement en 2D ; un modèle VRM articulé reste nécessaire pour la 3D.</p><div class="row"><button class="btn primary" onclick="window.open('./avatar-live.html?v=1.1','_blank','noopener')">Ouvrir Avatar Live</button></div></div>
     <div class="card">
       <div class="card-header"><div class="step-num">1</div><div><div class="step-title">Avatar ultra-réaliste</div></div></div>
       <div class="upload-row">
@@ -1884,7 +1884,7 @@ function avatarLiveFromPortrait(blobSource,statusId='avatarLiveFeedback',expecte
     }catch(e){if(phase!=='expired'){cleanup();notify(e.message);}}
   };
   window.addEventListener('message',onMessage);
-  child=window.open('./avatar-live.html?v=1.0#portrait='+encodeURIComponent(token),'_blank');
+  child=window.open('./avatar-live.html?v=1.1#portrait='+encodeURIComponent(token),'_blank');
   if(!child){cleanup();notify('Fenêtre bloquée. Ouvre Avatar Live depuis le menu puis importe ton portrait.');return;}
   notify('Ouverture d’Avatar Live…');
   timer=setTimeout(()=>{phase='expired';cleanup();notify('Transfert non confirmé. Importe le portrait manuellement dans Avatar Live.')},60000);

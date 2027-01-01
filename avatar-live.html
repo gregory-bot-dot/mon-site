@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Avatar Live — prototype V1.0</title>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Avatar Live — prototype V1.1</title>
 <style>*{box-sizing:border-box}body{font:16px system-ui;background:#f3f4f6;color:#111827;margin:20px auto;max-width:480px;padding:0 16px}canvas{width:100%;max-height:67vh;object-fit:contain;background:#dbeafe;border-radius:20px;display:block}button,a.action,label.action{display:inline-block;padding:12px 14px;margin:6px 3px;border:0;border-radius:12px;background:#0369a1;color:white;font:inherit;text-decoration:none;cursor:pointer}button:disabled{opacity:.45}#source{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}#preview{width:100%;max-height:50vh}label.action input{display:none}[hidden]{display:none!important}.note{font-size:13px;color:#475569}.panel{background:white;padding:14px;border-radius:16px;margin:12px 0}.panel h2{font-size:17px;margin:0 0 10px}.field{display:block;margin:10px 0}.field select,.field input[type=range]{width:100%;margin-top:5px}.field select{font:inherit;border:1px solid #cbd5e1;border-radius:10px;background:white;padding:10px;color:#111827}.field input:disabled,.field select:disabled{opacity:.5}label.action:has(input:disabled){opacity:.45;cursor:default}</style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/","@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.0.0/lib/three-vrm.module.js"}}</script></head><body>
-<a href="./index.html">← Storylab</a><h1>Avatar Live</h1><p class="note">Version 1.0 · portrait 9:16. La caméra pilote les expressions sans apparaître dans le rendu. Le moteur et les bibliothèques sont téléchargés au premier usage.</p>
+<a href="./index.html">← Storylab</a><h1>Avatar Live</h1><p class="note">Version 1.1 · portrait 9:16. La caméra pilote les expressions sans apparaître dans le rendu. Le moteur et les bibliothèques sont téléchargés au premier usage.</p>
 <video id="source" playsinline muted></video><canvas id="output" width="360" height="640"></canvas>
-<section class="panel"><h2>Personnage</h2><label class="field">Avatar 3D de démonstration<select id="sampleChoice"><option value="twist">Avatar 1 — démo pixiv</option><option value="seed">Avatar 2 — Seed-san</option></select></label><button id="sampleVrm">Charger le personnage 3D</button><label class="action">Importer un avatar VRM<input id="vrm" type="file" accept=".vrm"></label><label class="action">Importer un portrait<input id="portrait" type="file" accept="image/jpeg,image/png,image/webp"></label><button id="fallback">Personnage 2D</button><label class="field" id="portraitPowerField" hidden>Intensité des expressions du portrait : <output id="portraitPowerValue">150 %</output><input id="portraitPower" type="range" min="50" max="200" value="150" step="10"></label><div id="portraitTools" hidden><label class="field">Moteur du portrait<select id="portraitMode"><option value="expressive">Expressif — lèvres, paupières et sourcils</option><option value="classic">Doux — ancien moteur</option></select></label><p class="note">Teste ton portrait sans caméra :</p><div><button id="testNeutral">Neutre</button><button id="testTalk">Bouche ouverte</button><button id="testSmile">Sourire</button><button id="testBlink">Clin d’œil</button><button id="testBrow">Sourcils</button></div><p class="note">Animation 2D locale. Le décor reste fixe ; l’intérieur de la bouche est approximé si la photo ne montre pas de bouche ouverte. Ce n’est pas un modèle 3D.</p></div><p class="note" id="avatarStatus" role="status">Personnage de test 2D. Un fichier VRM 0.x ou 1.0 équipé d’expressions est nécessaire pour le mode 3D.</p><p class="note">Démos : © 2022 pixiv Inc. et Seed-san par VirtualCast, Inc. · <a href="https://vrm.dev/licenses/1.0/" target="_blank" rel="noopener">Licence VRM 1.0</a></p></section>
+<section class="panel"><h2>Personnage</h2><label class="field">Avatar 3D de démonstration<select id="sampleChoice"><option value="twist">Avatar 1 — démo pixiv</option><option value="seed">Avatar 2 — Seed-san</option></select></label><button id="sampleVrm">Charger le personnage 3D</button><label class="action">Importer un avatar VRM<input id="vrm" type="file" accept=".vrm"></label><label class="action">Importer un portrait<input id="portrait" type="file" accept="image/jpeg,image/png,image/webp"></label><button id="fallback">Personnage 2D</button><label class="field" id="portraitPowerField" hidden>Intensité des expressions du portrait : <output id="portraitPowerValue">150 %</output><input id="portraitPower" type="range" min="50" max="200" value="150" step="10"></label><div id="portraitTools" hidden><label class="field">Moteur du portrait<select id="portraitMode"><option value="mesh">Maillage direct — mouvements accentués</option><option value="expressive">Expressif — version précédente</option><option value="classic">Doux — ancien moteur</option></select></label><label class="field" id="meshGainField">Amplitude du maillage : <output id="meshGainValue">230 %</output><input id="meshGain" type="range" min="80" max="350" value="230" step="10"></label><p class="note" id="meshStatus">Active la caméra, garde le visage au repos et clique sur Recentrer.</p><p class="note">Teste ton portrait sans caméra :</p><div><button id="testNeutral">Neutre</button><button id="testTalk">Bouche ouverte</button><button id="testSmile">Sourire</button><button id="testBlink">Clin d’œil</button><button id="testBrow">Sourcils</button></div><p class="note">Animation 2D locale. Le décor reste fixe ; l’intérieur de la bouche est approximé si la photo ne montre pas de bouche ouverte. Ce n’est pas un modèle 3D.</p></div><p class="note" id="avatarStatus" role="status">Personnage de test 2D. Un fichier VRM 0.x ou 1.0 équipé d’expressions est nécessaire pour le mode 3D.</p><p class="note">Démos : © 2022 pixiv Inc. et Seed-san par VirtualCast, Inc. · <a href="https://vrm.dev/licenses/1.0/" target="_blank" rel="noopener">Licence VRM 1.0</a></p></section>
 <section class="panel"><h2>Décor et cadrage</h2><label class="field">Arrière-plan<select id="decor"><option value="blue">Bleu doux</option><option value="studio">Studio sombre</option><option value="warm">Sable</option><option value="green">Fond vert</option><option value="white">Blanc</option><option value="custom" disabled>Image personnelle</option></select></label><label class="action">Importer un décor<input id="bgImage" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="field">Zoom 3D : <output id="zoomVal">100 %</output><input id="zoom" type="range" min="75" max="160" value="100" step="5"></label><label class="field">Cadrage vertical<input id="framing" type="range" min="-100" max="100" value="0" step="5"></label><button id="resetScene">Réinitialiser</button><p class="note" id="sceneStatus" role="status">Décors disponibles pour les avatars 2D et 3D. Le zoom s’active en 3D. Le portrait importé garde son propre fond.</p></section>
 <section class="panel"><h2>Expressions faciales</h2><label class="field">Intensité du sourire <output id="smileValue">200 %</output><input id="smileGain" type="range" min="50" max="300" step="10" value="200"></label><label class="field">Réactivité <input id="response" type="range" min="20" max="90" value="60" step="5"></label><label class="field"><input type="checkbox" id="advanced" checked> Expressions avancées (si compatibles)</label><p class="note" id="advancedInfo"></p><p class="note" id="expressionInfo">Active la caméra pour tester le sourire.</p><p class="note" id="expressionSupport"></p></section><button id="start">Activer caméra et micro</button><button id="stop" disabled>Arrêter</button><button id="recenter" disabled>Recentrer le visage</button><p id="status" role="status">En attente</p>
 <button id="record" disabled>Enregistrer</button><button id="finish" disabled>Terminer la vidéo</button><p id="recStatus" role="status"></p><video id="preview" controls playsinline hidden></video><a class="action" id="download" hidden>Enregistrer la vidéo</a>
@@ -92,9 +92,10 @@ let portraitPreview=null;
 const portraitTestButtons=['testNeutral','testTalk','testSmile','testBlink','testBrow'];
 const previewPoses={testNeutral:{},testTalk:{jaw:.8,round:.12},testSmile:{smile:.9},testBlink:{blinkL:1},testBrow:{brow:.85,surprise:.7}};
 for(const name of portraitTestButtons)$(name).onclick=()=>{if(!portrait||ready||stream||!stopBtn.disabled||loading||session)return;portraitPreview={...neutral,...previewPoses[name]};render(portraitPreview)};
-portraitMode.onchange=()=>render(portraitPreview||pose);
+portraitMode.onchange=()=>{resetDriver();$('meshGainField').hidden=portraitMode.value!=='mesh';$('meshStatus').hidden=portraitMode.value!=='mesh';render(portraitPreview||pose)};
 $('advanced').onchange=()=>render(portraitPreview||pose);
 function drawPortrait(p){
+  if(portraitMode.value==='mesh'&&portrait.mesh){drawLiveMesh(p);return}
   if(portraitMode.value==='classic'){drawPortraitClassic(p);return}
   const {texture,regions,faceBuffer,features}=portrait;
   const ctx=faceBuffer.getContext('2d'),power=Number(portraitPower.value)/100;
@@ -138,6 +139,150 @@ function drawPortrait(p){
   if(Math.abs(dx)+Math.abs(dy)+Math.abs(roll)*f.rx>.7)warpPatch(g,faceBuffer,f,(u,v)=>dx-v*f.ry*roll,(u,v)=>dy+u*f.rx*roll,true,6);
 }
 
+
+/* Real 2D landmark retargeting. The anchor ring holds the surrounding photo
+   still; each feature uses a compact, precomputed triangulated texture mesh. */
+const MESH_GROUPS={
+  mouth:[61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146],
+  eyeRight:[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246],
+  eyeLeft:[362,382,381,380,374,373,390,249,263,466,388,387,386,385,384,398],
+  browRight:[46,53,52,65,55,70,63,105,66,107],
+  browLeft:[276,283,282,295,285,300,293,334,296,336]
+};
+const INNER_LIPS=[78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95];
+const DRIVER_IDS=[...new Set([...Object.values(MESH_GROUPS).flat(),...INNER_LIPS])];
+let driverBase=null,driverLast=null,driverDelta={};
+function resetDriver(){driverBase=null;driverLast=null;driverDelta={};$('meshStatus').textContent='Garde le visage au repos puis clique sur Recentrer.'}
+const meshGain=$('meshGain');
+meshGain.oninput=()=>{$('meshGainValue').textContent=meshGain.value+' %';render(portraitPreview||pose)};
+function driverCoords(points,width,height){
+  if(!points||!points[33]||!points[263])return null;
+  const left=points[33],right=points[263],dx=(right.x-left.x)*width,dy=(right.y-left.y)*height,span=Math.hypot(dx,dy);
+  if(!Number.isFinite(span)||span<12)return null;
+  const ux=dx/span,uy=dy/span,cx=(left.x+right.x)*width/2,cy=(left.y+right.y)*height/2,result={};
+  for(const id of DRIVER_IDS){
+    const p=points[id];if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return null;
+    const x=p.x*width-cx,y=p.y*height-cy;
+    result[id]={x:(x*ux+y*uy)/span,y:(-x*uy+y*ux)/span};
+  }
+  return result;
+}
+function updateDriver(points,width,height,alpha){
+  const current=driverCoords(points,width,height);
+  if(current){driverLast=current;if(!driverBase)driverBase=current;}
+  else driverLast=null;
+  for(const id of DRIVER_IDS){
+    const prev=driverDelta[id]||{x:0,y:0};
+    const dx=current&&driverBase?clamp(current[id].x-driverBase[id].x,-.26,.26):0;
+    const dy=current&&driverBase?clamp(current[id].y-driverBase[id].y,-.26,.26):0;
+    driverDelta[id]={x:prev.x*(1-alpha)+dx*alpha,y:prev.y*(1-alpha)+dy*alpha};
+  }
+}
+function signedArea(a,b,c){return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)}
+function circleContains(a,b,c,p){
+  const ax=a.x-p.x,ay=a.y-p.y,bx=b.x-p.x,by=b.y-p.y,cx=c.x-p.x,cy=c.y-p.y;
+  return (ax*ax+ay*ay)*(bx*cy-cx*by)-(bx*bx+by*by)*(ax*cy-cx*ay)+(cx*cx+cy*cy)*(ax*by-bx*ay)>1e-6;
+}
+function triangulate(vertices){
+  const points=vertices.slice(),n=points.length;
+  const xs=points.map(p=>p.x),ys=points.map(p=>p.y),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2,d=Math.max(1,Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))*20;
+  points.push({x:cx-d,y:cy-d},{x:cx+d,y:cy-d},{x:cx,y:cy+d});
+  let triangles=[[n,n+1,n+2]];
+  for(let i=0;i<n;i++){
+    const bad=triangles.filter(([a,b,c])=>circleContains(points[a],points[b],points[c],points[i]));
+    const edges=new Map();
+    for(const [a,b,c] of bad)for(const [u,v] of [[a,b],[b,c],[c,a]]){
+      const key=Math.min(u,v)+':'+Math.max(u,v);if(edges.has(key))edges.delete(key);else edges.set(key,[u,v]);
+    }
+    const removed=new Set(bad);triangles=triangles.filter(t=>!removed.has(t));
+    for(const [u,v] of edges.values()){
+      const area=signedArea(points[u],points[v],points[i]);
+      if(Math.abs(area)>1e-5)triangles.push(area>0?[u,v,i]:[v,u,i]);
+    }
+  }
+  return triangles.filter(t=>t.every(i=>i<n)).filter(([a,b,c])=>signedArea(points[a],points[b],points[c])>.01);
+}
+function makeFeatureMesh(points,key,region){
+  const ids=MESH_GROUPS[key],vs=[];
+  const raw=ids.map(id=>points[id]);
+  const x0=Math.max(0,Math.min(region.x-region.rx,...raw.map(p=>p.x-3))),x1=Math.min(c.width,Math.max(region.x+region.rx,...raw.map(p=>p.x+3)));
+  const y0=Math.max(0,Math.min(region.y-region.ry,...raw.map(p=>p.y-3))),y1=Math.min(c.height,Math.max(region.y+region.ry,...raw.map(p=>p.y+3)));
+  for(const [x,y] of [[x0,y0],[(x0+x1)/2,y0],[x1,y0],[x1,(y0+y1)/2],[x1,y1],[(x0+x1)/2,y1],[x0,y1],[x0,(y0+y1)/2]])vs.push({x,y,id:null});
+  for(const id of ids){const pt=points[id];if(!Number.isFinite(pt.x)||!Number.isFinite(pt.y)||vs.some(p=>Math.hypot(pt.x-p.x,pt.y-p.y)<.8))continue;vs.push({...pt,id})}
+  return {key,region,vertices:vs,triangles:triangulate(vs)};
+}
+function prepareMesh(points,features){
+  const left=points[33],right=points[263],span=Math.hypot(right.x-left.x,right.y-left.y);
+  if(!Number.isFinite(span)||span<16)return null;
+  const ux=(right.x-left.x)/span,uy=(right.y-left.y)/span;
+  return {points,span,ux,uy,patches:['browLeft','browRight','eyeLeft','eyeRight','mouth'].map(k=>makeFeatureMesh(points,k,features[k]))};
+}
+function previewDisplacement(pt,key,p,r){
+  const x=clamp((pt.x-r.x)/Math.max(1,r.w/2),-1,1),y=pt.y-r.y;
+  if(key==='mouth')return {x:x*r.w*(p.smile*.13-p.round*.085),y:(y>0?1:-.42)*r.w*p.jaw*.14-Math.abs(x)*r.w*p.smile*.09};
+  if(key.startsWith('eye')){const blink=key==='eyeLeft'?p.blinkL:p.blinkR;return {x:0,y:-y*blink*.55}}
+  return {x:0,y:r.w*(p.anger*.07-Math.max(p.brow,p.surprise)*.14)};
+}
+function meshDisplacement(pt,key,p,r,mesh,gain,live){
+  if(key.startsWith('brow')&&!$('advanced').checked)return {x:0,y:0};
+  let dx,dy;
+  if(live&&driverDelta[pt.id]){
+    const raw=driverDelta[pt.id];
+    dx=(raw.x*mesh.ux-raw.y*mesh.uy)*mesh.span;
+    dy=(raw.x*mesh.uy+raw.y*mesh.ux)*mesh.span;
+  }else ({x:dx,y:dy}=previewDisplacement(pt,key,p,r));
+  // Cap each point independently. The following fold repair preserves
+  // triangle orientation even with exaggerated input or near-closed eyes.
+  return {x:clamp(dx*gain,-r.rx*.50,r.rx*.50),y:clamp(dy*gain,-r.ry*.58,r.ry*.58)};
+}
+function safeTargets(patch,mesh,p,gain,live){
+  const {vertices,triangles,key,region}=patch,base=vertices;
+  const dest=base.map(v=>{const d=v.id===null?{x:0,y:0}:meshDisplacement(v,key,p,region,mesh,gain,live);return {x:v.x+d.x,y:v.y+d.y}});
+  // Relax only points in folded triangles, rather than suppressing all facial motion.
+  for(let pass=0;pass<8;pass++){
+    const repair=new Set();
+    for(const [a,b,c] of triangles){
+      if(signedArea(dest[a],dest[b],dest[c])<signedArea(base[a],base[b],base[c])*.10)for(const i of [a,b,c])if(base[i].id!==null)repair.add(i);
+    }
+    if(!repair.size)break;
+    for(const i of repair){dest[i].x=(dest[i].x+base[i].x)/2;dest[i].y=(dest[i].y+base[i].y)/2;}
+  }
+  if(triangles.some(([a,b,c])=>signedArea(dest[a],dest[b],dest[c])<=0))return base;
+  return dest;
+}
+function mouthInterior(ctx,mesh,p,region,gain,live){
+  const pts=mesh.points,upper=pts[13],lower=pts[14],left=pts[78],right=pts[308],width=Math.hypot(right.x-left.x,right.y-left.y);
+  const oldGap=Math.hypot(lower.x-upper.x,lower.y-upper.y);
+  if(width<5||oldGap>width*.16)return; // existing visible inner mouth is warped from the original photo
+  let gap=p.jaw*region.w*.16*gain;
+  if(live){const u=driverDelta[13],d=driverDelta[14];if(u&&d)gap=Math.max(0,(d.y-u.y)*mesh.span*gain);}
+  if(gap<1.6)return;
+  gap=clamp(gap,0,region.w*.31);
+  const mid={x:(upper.x+lower.x)/2,y:(upper.y+lower.y)/2};
+  const u=meshDisplacement({...upper,id:13},'mouth',p,region,mesh,gain,live),l=meshDisplacement({...lower,id:14},'mouth',p,region,mesh,gain,live);
+  const x=mid.x+(u.x+l.x)/2,y=mid.y+(u.y+l.y)/2;
+  const ld=meshDisplacement({...left,id:78},'mouth',p,region,mesh,gain,live),rd=meshDisplacement({...right,id:308},'mouth',p,region,mesh,gain,live);
+  const half=clamp((width+rd.x-ld.x)*.45,width*.25,width*.62);
+  ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(right.y-left.y,right.x-left.x));ctx.globalAlpha=clamp(gap/3,0,.94);
+  const shade=ctx.createLinearGradient(0,-gap*.45,0,gap*.55);shade.addColorStop(0,'#1f1415');shade.addColorStop(1,'#48262b');
+  ctx.fillStyle=shade;ctx.beginPath();ctx.moveTo(-half,0);ctx.quadraticCurveTo(0,-gap*.60,half,0);ctx.quadraticCurveTo(0,gap*.95,-half,0);ctx.closePath();ctx.fill();ctx.restore();
+}
+function drawLiveMesh(p){
+  const {texture,faceBuffer,mesh,regions}=portrait,ctx=faceBuffer.getContext('2d'),gain=Number(meshGain.value)/100,live=ready&&!!driverBase&&!portraitPreview;
+  ctx.drawImage(texture,0,0);
+  for(const patch of mesh.patches){
+    const dest=safeTargets(patch,mesh,p,gain,live),base=patch.vertices;
+    if(dest.some((v,i)=>Math.abs(v.x-base[i].x)+Math.abs(v.y-base[i].y)>.25)){
+      // The rectangular patch anchors keep the original surrounding image still.
+      for(const [a,b,c] of patch.triangles)triangle(ctx,texture,base[a],base[b],base[c],dest[a],dest[b],dest[c]);
+    }
+    if(patch.key==='mouth')mouthInterior(ctx,mesh,p,patch.region,gain,live);
+  }
+  g.drawImage(faceBuffer,0,0);
+  const f=regions.face,dx=clamp(p.yaw*f.rx*.30,-f.rx*.18,f.rx*.18),dy=clamp(p.pitch*f.ry*.18,-f.ry*.10,f.ry*.10),roll=clamp(p.roll*.7,-.22,.22);
+  if(Math.abs(dx)+Math.abs(dy)+Math.abs(roll)*f.rx>.7)warpPatch(g,faceBuffer,f,(u,v)=>dx-v*f.ry*roll,(u,v)=>dy+u*f.rx*roll,true,8);
+}
+
 async function importPortrait(blob){
   if(session||loading)return;
   if(!(blob instanceof Blob)||!['image/jpeg','image/png','image/webp'].includes(blob.type)||!blob.size||blob.size>15*1024*1024){avatarStatus.textContent='Choisis une image JPEG, PNG ou WebP de moins de 15 Mo.';return}
@@ -168,7 +313,7 @@ async function importPortrait(blob){
     if(Object.values(features).filter(r=>r.rx!==undefined).some(r=>!Number.isFinite(r.rx)||!Number.isFinite(r.ry)||r.rx<4||r.ry<4))throw Error('Traits du visage insuffisamment visibles. Choisis un portrait de face.');
 
     if(regions.mouth.rx<8||Math.min(regions.eyeLeft.rx,regions.eyeRight.rx)<5)throw Error('Visage trop petit : utilise un portrait plus rapproché.');
-    if(token!==loadToken)return;disposeAvatar();const faceBuffer=document.createElement('canvas');faceBuffer.width=c.width;faceBuffer.height=c.height;portraitPreview=null;portrait={texture,regions,faceBuffer,features};$('expressionSupport').textContent='Portrait interactif 2D · bouche, sourire, clignements et sourcils';avatarStatus.textContent='Avatar prêt à incarner. Teste les expressions ou active la caméra.';render();
+    if(token!==loadToken)return;disposeAvatar();const faceBuffer=document.createElement('canvas');faceBuffer.width=c.width;faceBuffer.height=c.height;portraitPreview=null;resetDriver();const mesh=prepareMesh(points,features);portrait={texture,regions,faceBuffer,features,mesh};$('expressionSupport').textContent='Portrait interactif 2D · bouche, sourire, clignements et sourcils';avatarStatus.textContent='Avatar prêt à incarner. Teste les expressions ou active la caméra.';render();
   }catch(e){if(token===loadToken)avatarStatus.textContent='Portrait non importé : '+e.message+' · avatar précédent conservé.'}finally{detector?.close();if(url)URL.revokeObjectURL(url);if(token===loadToken){loading=false;controls()}}
 }
 portraitInput.onchange=()=>{const f=portraitInput.files[0];portraitInput.value='';if(f)importPortrait(f)};
@@ -190,9 +335,9 @@ if(handoff&&window.opener&&/^[a-f0-9-]{36}$/i.test(handoff)){
   timer=setTimeout(()=>{if(!accepted){window.removeEventListener('message',receive);avatarStatus.textContent='Transfert Storylab non terminé. Importe ton portrait manuellement.';}},65000);
 }
 function endRecording(){const item=session;if(item&&item.rec.state==='recording'){item.rec.stop();finish.disabled=true;rs.textContent='Finalisation…'}if(item)item.media.getTracks().forEach(t=>{if(!ready)t.stop()})}
-function stop(){portraitPreview=null;epoch++;ready=false;cancelAnimationFrame(frame);endRecording();stream?.getTracks().forEach(t=>t.stop());stream=null;v.pause();v.srcObject=null;model?.close();model=null;last=-1;centerPose=null;lastFace=null;pose={...neutral};smileBase=0;$('advancedInfo').textContent='';$('expressionInfo').textContent='Caméra arrêtée.';stopBtn.disabled=true;s.textContent='Arrêté';render();controls()}
+function stop(){portraitPreview=null;resetDriver();epoch++;ready=false;cancelAnimationFrame(frame);endRecording();stream?.getTracks().forEach(t=>t.stop());stream=null;v.pause();v.srcObject=null;model?.close();model=null;last=-1;centerPose=null;lastFace=null;pose={...neutral};smileBase=0;$('advancedInfo').textContent='';$('expressionInfo').textContent='Caméra arrêtée.';stopBtn.disabled=true;s.textContent='Arrêté';render();controls()}
 stopBtn.onclick=stop;window.addEventListener('pagehide',stop);document.addEventListener('visibilitychange',()=>{if(document.hidden&&(stream||!stopBtn.disabled))stop()});
-start.onclick=async()=>{portraitPreview=null;const id=++epoch;stopBtn.disabled=false;controls();try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Caméra indisponible : ouvre le site en HTTPS dans Safari.');s.textContent='Autorise la caméra et le micro…';const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:480},frameRate:{ideal:24}},audio:true});if(id!==epoch){media.getTracks().forEach(t=>t.stop());return}stream=media;v.srcObject=media;await v.play();if(id!==epoch)return;s.textContent='Chargement du moteur facial…';const {FaceLandmarker,FilesetResolver}=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/+esm');const files=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm');const m=await FaceLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'},runningMode:'VIDEO',outputFaceBlendshapes:true,numFaces:1});if(id!==epoch){m.close();return}model=m;ready=true;controls();let tick=0;function loop(now){if(id!==epoch)return;try{if(now-tick>=(portrait?66:40)&&v.readyState>=2&&v.currentTime!==last){tick=now;last=v.currentTime;const a=model.detectForVideo(v,now),pts=a.faceLandmarks?.[0],b=a.faceBlendshapes?.[0]?.categories||[];const get=n=>b.find(z=>z.categoryName===n)?.score||0;let next={...neutral};if(pts){const nose=pts[1],left=pts[33],right=pts[263],mid=(left.x+right.x)/2,span=Math.max(.03,Math.abs(right.x-left.x));next={jaw:get('jawOpen'),blinkL:get('eyeBlinkLeft'),blinkR:get('eyeBlinkRight'),smile:(get('mouthSmileLeft')+get('mouthSmileRight'))/2,round:get('mouthPucker'),brow:get('browInnerUp'),surprise:Math.min(get('browInnerUp'),Math.max(get('eyeWideLeft'),get('eyeWideRight'))),anger:Math.min((get('browDownLeft')+get('browDownRight'))/2,(get('mouthPressLeft')+get('mouthPressRight'))/2),x:.5-nose.x,y:nose.y-.5,yaw:clamp((nose.x-mid)/span*2,-.55,.55),pitch:clamp((nose.y-(left.y+right.y)/2)/span-.45,-.4,.4),roll:clamp(-Math.atan2(right.y-left.y,Math.abs(right.x-left.x)),-.5,.5)};lastFace={...next};if(!centerPose)centerPose={...next};for(const k of ['x','y','yaw','pitch','roll'])next[k]=clamp(next[k]-centerPose[k],-.65,.65);}else{lastFace=null;}recenter.disabled=!lastFace;$('advancedInfo').textContent=pts?'Sourcils : '+Math.round(next.brow*100)+' % · Surprise : '+Math.round(next.surprise*100)+' % · Tension : '+Math.round(next.anger*100)+' %':'';const rawSmile=next.smile;next.smile=clamp(rawSmile-smileBase,0,1);const alpha=Number(response.value)/100;for(const k of Object.keys(pose))pose[k]=pose[k]*(1-alpha)+next[k]*alpha;$('expressionInfo').textContent=pts?'Sourire détecté : '+Math.round(rawSmile*100)+' % · après calibrage : '+Math.round(next.smile*100)+' %':'Visage non détecté';render(pose,.04);s.textContent=pts?'Visage détecté · micro actif':'Visage non détecté'}frame=requestAnimationFrame(loop)}catch(e){stop();s.textContent='Erreur : '+e.message}}frame=requestAnimationFrame(loop)}catch(e){if(id===epoch){stop();s.textContent='Erreur : '+e.message}}};
+start.onclick=async()=>{portraitPreview=null;resetDriver();const id=++epoch;stopBtn.disabled=false;controls();try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Caméra indisponible : ouvre le site en HTTPS dans Safari.');s.textContent='Autorise la caméra et le micro…';const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:480},frameRate:{ideal:24}},audio:true});if(id!==epoch){media.getTracks().forEach(t=>t.stop());return}stream=media;v.srcObject=media;await v.play();if(id!==epoch)return;s.textContent='Chargement du moteur facial…';const {FaceLandmarker,FilesetResolver}=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/+esm');const files=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm');const m=await FaceLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'},runningMode:'VIDEO',outputFaceBlendshapes:true,numFaces:1});if(id!==epoch){m.close();return}model=m;ready=true;controls();let tick=0;function loop(now){if(id!==epoch)return;try{if(now-tick>=(portrait?66:40)&&v.readyState>=2&&v.currentTime!==last){tick=now;last=v.currentTime;const a=model.detectForVideo(v,now),pts=a.faceLandmarks?.[0],b=a.faceBlendshapes?.[0]?.categories||[];const get=n=>b.find(z=>z.categoryName===n)?.score||0;let next={...neutral};if(pts){const nose=pts[1],left=pts[33],right=pts[263],mid=(left.x+right.x)/2,span=Math.max(.03,Math.abs(right.x-left.x));next={jaw:get('jawOpen'),blinkL:get('eyeBlinkLeft'),blinkR:get('eyeBlinkRight'),smile:(get('mouthSmileLeft')+get('mouthSmileRight'))/2,round:get('mouthPucker'),brow:get('browInnerUp'),surprise:Math.min(get('browInnerUp'),Math.max(get('eyeWideLeft'),get('eyeWideRight'))),anger:Math.min((get('browDownLeft')+get('browDownRight'))/2,(get('mouthPressLeft')+get('mouthPressRight'))/2),x:.5-nose.x,y:nose.y-.5,yaw:clamp((nose.x-mid)/span*2,-.55,.55),pitch:clamp((nose.y-(left.y+right.y)/2)/span-.45,-.4,.4),roll:clamp(-Math.atan2(right.y-left.y,Math.abs(right.x-left.x)),-.5,.5)};lastFace={...next};if(!centerPose)centerPose={...next};for(const k of ['x','y','yaw','pitch','roll'])next[k]=clamp(next[k]-centerPose[k],-.65,.65);}else{lastFace=null;}recenter.disabled=!lastFace;$('advancedInfo').textContent=pts?'Sourcils : '+Math.round(next.brow*100)+' % · Surprise : '+Math.round(next.surprise*100)+' % · Tension : '+Math.round(next.anger*100)+' %':'';const rawSmile=next.smile;next.smile=clamp(rawSmile-smileBase,0,1);const alpha=Number(response.value)/100;if(portrait&&portraitMode.value==='mesh'){updateDriver(pts,v.videoWidth||480,v.videoHeight||360,alpha);$('meshStatus').textContent=pts&&driverBase?'Maillage en direct · '+(portrait.mesh?.patches.reduce((n,x)=>n+x.vertices.filter(p=>p.id!==null).length,0)||0)+' points pilotés · Recentrer au repos si besoin':'Visage non détecté : retour progressif au repos.';}for(const k of Object.keys(pose))pose[k]=pose[k]*(1-alpha)+next[k]*alpha;$('expressionInfo').textContent=pts?'Sourire détecté : '+Math.round(rawSmile*100)+' % · après calibrage : '+Math.round(next.smile*100)+' %':'Visage non détecté';render(pose,.04);s.textContent=pts?'Visage détecté · micro actif':'Visage non détecté'}frame=requestAnimationFrame(loop)}catch(e){stop();s.textContent='Erreur : '+e.message}}frame=requestAnimationFrame(loop)}catch(e){if(id===epoch){stop();s.textContent='Erreur : '+e.message}}};
 record.onclick=()=>{if(!ready||loading||bgLoading||session)return;let media;try{const cs=c.captureStream(24);media=new MediaStream([...cs.getVideoTracks(),...stream.getAudioTracks().map(t=>t.clone())]);if(!media.getVideoTracks().length||!media.getAudioTracks().length)throw Error('Flux audio/vidéo incomplet.');const type=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));const rec=new MediaRecorder(media,type?{mimeType:type,videoBitsPerSecond:1500000}:undefined);const item={rec,media,chunks:[],failed:false};session=item;rec.ondataavailable=e=>{if(e.data.size)item.chunks.push(e.data)};rec.onerror=()=>{item.failed=true;rs.textContent='Erreur d’enregistrement.';if(rec.state!=='inactive')rec.stop()};rec.onstop=()=>{clearTimeout(item.timer);media.getTracks().forEach(t=>t.stop());if(session===item)session=null;if(!item.failed&&item.chunks.length){const mime=rec.mimeType||item.chunks[0].type;const blob=new Blob(item.chunks,{type:mime});if(downloadUrl)URL.revokeObjectURL(downloadUrl);downloadUrl=URL.createObjectURL(blob);preview.src=downloadUrl;preview.hidden=false;download.href=downloadUrl;download.download='avatar-live.'+(mime.includes('mp4')?'mp4':'webm');download.hidden=false;rs.textContent='Vidéo prête · '+Math.round(blob.size/1024)+' Ko'}else rs.textContent='Aucune vidéo exploitable. Réessaie.';controls()};rec.start(1000);rs.textContent='● Enregistrement en cours (maximum 3 minutes)';item.timer=setTimeout(()=>{if(session===item)endRecording()},180000);controls()}catch(e){media?.getTracks().forEach(t=>t.stop());session=null;rs.textContent='Enregistrement indisponible : '+e.message;controls()}};
-recenter.onclick=()=>{if(lastFace){centerPose={...lastFace};smileBase=lastFace.smile;s.textContent='Position neutre et sourire recalibrés.';}};finish.onclick=endRecording;render();controls();
+recenter.onclick=()=>{if(lastFace){centerPose={...lastFace};smileBase=lastFace.smile;if(driverLast){driverBase=driverLast;driverDelta={};}s.textContent='Position neutre et sourire recalibrés.';}};finish.onclick=endRecording;render();controls();
 </script></body></html>
